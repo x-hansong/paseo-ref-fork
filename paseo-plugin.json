@@ -10,7 +10,8 @@
   },
   "media": [
     "assets/screenshot-timeline.png",
-    "assets/screenshot-fork-screen.png"
+    "assets/screenshot-fork-turns.png",
+    "assets/screenshot-fork-options.png"
   ],
   "requirements": {
     "paseo": ">=0.18.2"

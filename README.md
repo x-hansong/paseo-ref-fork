@@ -10,9 +10,13 @@ Works across different model providers, Paseo agent profiles, and workspace mode
 
 ![Reference Fork Timeline](assets/screenshot-timeline.png)
 
-### Reference Fork Screen (Turn Cutoff Picker, Cross-Model Switching & Context Modes)
+### Turn Cutoff Picker & Language Toggle
 
-![Reference Fork Screen](assets/screenshot-fork-screen.png)
+![Reference Fork Turn Picker](assets/screenshot-fork-turns.png)
+
+### Cross-Model Switching, Context Modes & Silent Standby
+
+![Reference Fork Options](assets/screenshot-fork-options.png)
 
 ## Features
 

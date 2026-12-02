@@ -16,7 +16,7 @@ When you start a Reference Fork, the plugin captures the source session's timeli
 - A lineage card at the top of the new agent's timeline linking back to the source session and cutoff turn.
 - Optional silent standby mode: skips sending an initial turn and instead injects the handoff reference via `agent.open.before`, leaving the new session idle with zero initial token usage until you send your first message.
 
-You can trigger a Reference Fork from any completed turn using the inline per-turn Ref Fork row, through the `/rfork` slash command (with optional `--go`, `--standby`, `--focused`, `--recent`, `--full`, `provider/model`, or `@profile` arguments), or from the Command Center.
+You can trigger a Reference Fork from any completed turn using the inline per-turn Ref Fork row, through the `/rfork` slash command (with optional `--go`, `--standby`, `--focused`, `--recent`, `--full`, `provider/model`, or `@profile` arguments), or from the Command Center. You can also click **Copy Ref** next to **Ref Fork** on any completed turn to write a read-only snapshot through that turn and copy a formatted reference (turn content, Paseo Agent ID, and snapshot file paths) to paste into another session.
 
 ## Setup
 

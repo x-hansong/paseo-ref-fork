@@ -7,11 +7,16 @@ export type RefForkContextMode = z.output<typeof refForkContextModeSchema>;
 export const refForkLanguageSchema = z.enum(["auto", "en", "zh-CN"]);
 export type RefForkLanguage = z.output<typeof refForkLanguageSchema>;
 
+export const refForkCopyRefModeSchema = z.enum(["full-turn", "compact"]);
+export type RefForkCopyRefMode = z.output<typeof refForkCopyRefModeSchema>;
+
 export const refForkSettingsSchema = z.object({
   /** UI language: auto follows Paseo's app locale, or override to English / Simplified Chinese. */
   language: refForkLanguageSchema.catch("auto"),
-  /** Append a lightweight Ref Fork trigger bar at the end of each completed turn. */
+  /** Append a lightweight per-turn action bar (Copy Ref + Ref Fork) at the end of each completed turn. */
   showPerTurnBar: z.boolean().catch(true),
+  /** Content verbosity when clicking Copy Ref on a turn. */
+  copyRefMode: refForkCopyRefModeSchema.catch("full-turn"),
   /** Default workspace isolation when opening the Reference Fork screen. */
   defaultWorkspaceMode: z.enum(["same", "worktree"]).catch("same"),
   /** Default behavior of the newly forked agent. */

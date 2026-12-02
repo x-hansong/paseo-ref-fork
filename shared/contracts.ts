@@ -173,3 +173,22 @@ export const readSnapshotPreviewRpc = defineRpc({
     turns: z.array(turnSummarySchema),
   }),
 });
+
+export const copyTurnRefRpc = defineRpc({
+  name: "ref-fork.copy-turn-ref",
+  input: z.object({
+    agentId: z.string().min(1),
+    cutoffSeq: z.number().int().nonnegative().optional(),
+    cutoffTurnIndex: z.number().int().positive().optional(),
+    locale: z.enum(["en", "zh-CN"]).optional(),
+  }),
+  output: z.object({
+    refId: z.string(),
+    agentId: z.string(),
+    turnIndex: z.number().int().nonnegative(),
+    totalTurns: z.number().int().nonnegative(),
+    snapshotPath: z.string(),
+    transcriptPath: z.string().nullable(),
+    text: z.string(),
+  }),
+});

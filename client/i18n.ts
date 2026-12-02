@@ -99,6 +99,12 @@ export const EN_MESSAGES = {
   // Timeline rows
   turnBarAccessibilityLabel: "Create Reference Fork from this turn",
   turnBarLabel: "Ref Fork",
+  copyRefAccessibilityLabel: "Copy this turn with snapshot reference",
+  copyRefLabel: "Copy Ref",
+  copyRefCopying: "Copying…",
+  copyRefCopied: "Copied",
+  copyRefSuccessToast: "Copied Turn #{{turn}}/{{total}} with snapshot reference",
+  copyRefErrorToast: "Failed to copy reference: {{error}}",
   lineageSummaryBase: "From {{provider}} · External memory mounted: Turns 1–{{cutoff}}",
   lineageSummaryPartial: " (cut off from {{total}} turns)",
   lineageSummaryAncestors: " · {{count}} generations",
@@ -122,9 +128,14 @@ export const EN_MESSAGES = {
   settingsLanguageEn: "English",
   settingsLanguageZh: "简体中文",
   settingsSectionTrigger: "Triggers & timeline",
-  settingsShowTurnBarLabel: "Show Ref Fork button after each turn",
+  settingsShowTurnBarLabel: "Show Copy Ref & Ref Fork buttons after each turn",
   settingsShowTurnBarHint:
-    "Appends a subtle Ref Fork trigger row at the end of every completed turn so you can fork from any point.",
+    "Appends a subtle action bar at the end of every completed turn for one-click Copy Ref and Reference Fork.",
+  settingsCopyRefModeLabel: "Copy Ref content format",
+  settingsCopyRefModeHint:
+    "Choose whether Copy Ref copies the full cleaned turn or a compact summary alongside the agent ID and snapshot path.",
+  settingsCopyRefFullTurn: "Full cleaned turn + snapshot reference (Default)",
+  settingsCopyRefCompact: "Compact summary + snapshot reference",
   settingsSectionBehavior: "Default fork behavior",
   settingsWorkspaceLabel: "Default workspace mode",
   settingsWorkspaceHint:
@@ -248,6 +259,12 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   // Timeline rows
   turnBarAccessibilityLabel: "从此轮创建 Reference Fork",
   turnBarLabel: "Ref Fork",
+  copyRefAccessibilityLabel: "复制本轮对话并附带快照引用",
+  copyRefLabel: "复制引用",
+  copyRefCopying: "复制中…",
+  copyRefCopied: "已复制",
+  copyRefSuccessToast: "已复制第 #{{turn}}/{{total}} 轮对话与快照引用",
+  copyRefErrorToast: "复制引用失败：{{error}}",
   lineageSummaryBase: "来源 {{provider}} · 已挂载外部记忆 第 1–{{cutoff}} 轮",
   lineageSummaryPartial: "（截断于原会话共 {{total}} 轮）",
   lineageSummaryAncestors: " · {{count}} 代血缘",
@@ -271,9 +288,14 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   settingsLanguageEn: "English",
   settingsLanguageZh: "简体中文",
   settingsSectionTrigger: "触发与时间线交互",
-  settingsShowTurnBarLabel: "每轮末尾显示 Ref Fork 触发条",
+  settingsShowTurnBarLabel: "每轮末尾显示「复制引用」与「Ref Fork」按钮",
   settingsShowTurnBarHint:
-    "每当一轮对话完成时，在末尾附带一个低调的 Ref Fork 按钮，便于从任意一轮直接分叉。",
+    "每当一轮对话完成时，在末尾附带低调的操作条，支持一键复制本轮引用快照或从此轮发起分叉。",
+  settingsCopyRefModeLabel: "复制引用内容格式",
+  settingsCopyRefModeHint:
+    "选择点击「复制引用」时附带本轮清洗后的完整对话，还是精简摘要（均附带 Agent ID 与只读快照路径）。",
+  settingsCopyRefFullTurn: "本轮完整正文 + 快照引用（默认）",
+  settingsCopyRefCompact: "精简摘要 + 快照引用",
   settingsSectionBehavior: "分叉默认行为",
   settingsWorkspaceLabel: "默认工作区模式",
   settingsWorkspaceHint:

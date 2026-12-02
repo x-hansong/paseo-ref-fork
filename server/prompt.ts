@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { RefForkContextMode } from "../shared/settings";
+import type { RefForkContextMode, RefForkCopyRefMode } from "../shared/settings";
 import {
   cleanText,
   singleLinePreview,
@@ -269,4 +269,91 @@ export function buildSystemPromptReminder(ancestorCount: number): string {
       : "Use those tools on demand when you need prior decisions, failed attempts, or tool outputs rather than guessing.",
     "Always treat the current workspace files and git state as the source of truth if they differ from historical conversation.",
   ].join(" ");
+}
+
+export interface BuildCopyTurnRefInput {
+  snapshot: StoredSnapshot;
+  snapshotPath: string;
+  transcriptPath: string | null;
+  mode: RefForkCopyRefMode;
+  charBudget: number;
+  locale: "en" | "zh-CN";
+}
+
+/**
+ * Formats a clipboard-ready cross-session reference snippet for a specific turn,
+ * pairing the cleaned turn content with both the Paseo agent ID and the read-only snapshot path.
+ */
+export function buildCopyTurnRefText(input: BuildCopyTurnRefInput): string {
+  const { snapshot, snapshotPath, transcriptPath, mode, charBudget, locale } = input;
+  const isZh = locale === "zh-CN";
+  const targetTurn = snapshot.turns[snapshot.turns.length - 1] ?? null;
+
+  const lines: string[] = [];
+
+  if (isZh) {
+    lines.push(
+      `引用自 Paseo 会话「${snapshot.sourceTitle}」（第 #${snapshot.cutoffTurnIndex}/${snapshot.totalSourceTurns} 轮 · ${snapshot.sourceProvider}）`,
+    );
+  } else {
+    lines.push(
+      `Reference from Paseo session "${snapshot.sourceTitle}" (Turn #${snapshot.cutoffTurnIndex}/${snapshot.totalSourceTurns} · ${snapshot.sourceProvider})`,
+    );
+  }
+
+  if (targetTurn) {
+    lines.push("");
+    if (mode === "compact") {
+      if (targetTurn.userMessages.length > 0) {
+        lines.push(
+          isZh
+            ? `**用户**：${extractConciseUserHint(targetTurn.userMessages.join("\n"))}`
+            : `**User**: ${extractConciseUserHint(targetTurn.userMessages.join("\n"))}`,
+        );
+      }
+      if (targetTurn.assistantMessages.length > 0) {
+        const latestAssistant =
+          targetTurn.assistantMessages[targetTurn.assistantMessages.length - 1]!;
+        lines.push(
+          isZh
+            ? `**助手**：${excerptHeadTail(latestAssistant, 600)}`
+            : `**Assistant**: ${excerptHeadTail(latestAssistant, 600)}`,
+        );
+      }
+      if (targetTurn.modifiedFiles.length > 0) {
+        const files = targetTurn.modifiedFiles
+          .slice(0, 8)
+          .map((f) => compactFilePath(f, snapshot.sourceCwd))
+          .join(", ");
+        const extra =
+          targetTurn.modifiedFiles.length > 8
+            ? isZh
+              ? ` 等共 ${targetTurn.modifiedFiles.length} 个文件`
+              : ` (+${targetTurn.modifiedFiles.length - 8} more)`
+            : "";
+        lines.push(isZh ? `**修改文件**：${files}${extra}` : `**Edited files**: ${files}${extra}`);
+      }
+    } else {
+      const turnBody = truncateTail(formatRecentTurn(targetTurn), charBudget);
+      lines.push(turnBody);
+    }
+  }
+
+  lines.push("");
+  lines.push("---");
+  if (isZh) {
+    lines.push(`更多信息参考 Paseo Agent：\`${snapshot.sourceAgentId}\`（已截取截至第 #${snapshot.cutoffTurnIndex}/${snapshot.totalSourceTurns} 轮）`);
+    if (transcriptPath) {
+      lines.push(`- 只读快照文本：\`${transcriptPath}\``);
+    }
+    lines.push(`- 只读快照索引：\`${snapshotPath}\``);
+  } else {
+    lines.push(`More context from Paseo Agent: \`${snapshot.sourceAgentId}\` (snapshot through Turn #${snapshot.cutoffTurnIndex}/${snapshot.totalSourceTurns})`);
+    if (transcriptPath) {
+      lines.push(`- Read-only snapshot transcript: \`${transcriptPath}\``);
+    }
+    lines.push(`- Read-only snapshot JSON: \`${snapshotPath}\``);
+  }
+
+  return lines.join("\n");
 }

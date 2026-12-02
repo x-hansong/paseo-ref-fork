@@ -10,10 +10,11 @@ import {
   copyText,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
+  copyTurnRefRpc,
   readSnapshotPreviewRpc,
   type LineageCardData,
   type TurnBarData,
@@ -26,7 +27,56 @@ export function createTurnForkBarRenderer(openScreen: (input: PluginOpenScreenIn
     item,
     theme,
   }: PluginTimelineItemProps<TurnBarData>) {
-    const { t } = useRefForkI18n();
+    const { lang, t } = useRefForkI18n();
+    const copyTurnRef = useRpc(copyTurnRefRpc);
+    const toast = useToast();
+    const [copied, setCopied] = useState(false);
+    const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+      return () => {
+        if (copiedTimerRef.current) {
+          clearTimeout(copiedTimerRef.current);
+        }
+      };
+    }, []);
+
+    const copyMutation = useMutation({
+      mutationFn: async () => {
+        const res = await copyTurnRef({
+          agentId,
+          cutoffSeq: item.data.cutoffSeq,
+          ...(item.data.turnIndex !== undefined ? { cutoffTurnIndex: item.data.turnIndex } : {}),
+          locale: lang,
+        });
+        await copyText(res.text);
+        return res;
+      },
+      onSuccess: (res) => {
+        setCopied(true);
+        if (copiedTimerRef.current) {
+          clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = setTimeout(() => {
+          setCopied(false);
+        }, 1800);
+        toast.show(
+          t("copyRefSuccessToast", {
+            turn: res.turnIndex,
+            total: res.totalTurns,
+          }),
+          { variant: "success" },
+        );
+      },
+      onError: (err) => {
+        toast.error(
+          t("copyRefErrorToast", {
+            error: err instanceof Error ? err.message : t("unknownError"),
+          }),
+        );
+      },
+    });
+
     const colors = theme.colors;
     const { cutoffSeq, turnId } = item.data;
 
@@ -35,12 +85,49 @@ export function createTurnForkBarRenderer(openScreen: (input: PluginOpenScreenIn
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 8,
+          gap: 6,
           paddingVertical: 2,
           marginTop: 2,
         }}
       >
         <View style={{ flex: 1, height: 1, backgroundColor: colors.border, opacity: 0.45 }} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("copyRefAccessibilityLabel")}
+          disabled={copyMutation.isPending}
+          onPress={() => copyMutation.mutate()}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 4,
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: copied ? colors.accent : colors.border,
+            backgroundColor: pressed ? colors.surface2 : colors.surface1,
+            opacity: copyMutation.isPending ? 0.6 : pressed ? 0.85 : 0.88,
+          })}
+        >
+          <Icon
+            name={copied ? "Check" : "Copy"}
+            size={12}
+            color={copied ? colors.accent : colors.foregroundMuted}
+          />
+          <Text
+            style={{
+              color: copied ? colors.accent : colors.foregroundMuted,
+              fontSize: 11,
+              fontWeight: "500",
+            }}
+          >
+            {copyMutation.isPending
+              ? t("copyRefCopying")
+              : copied
+                ? t("copyRefCopied")
+                : t("copyRefLabel")}
+          </Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("turnBarAccessibilityLabel")}

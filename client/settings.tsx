@@ -84,6 +84,17 @@ export function RefForkSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             disabled={state.saving}
             onValueChange={(showPerTurnBar) => update({ showPerTurnBar })}
           />
+          <SettingsSelect
+            label={t("settingsCopyRefModeLabel")}
+            hint={t("settingsCopyRefModeHint")}
+            value={values.copyRefMode}
+            disabled={state.saving}
+            options={[
+              { label: t("settingsCopyRefFullTurn"), value: "full-turn" },
+              { label: t("settingsCopyRefCompact"), value: "compact" },
+            ]}
+            onValueChange={(copyRefMode) => update({ copyRefMode })}
+          />
         </SettingsCard>
       </SettingsSection>
 

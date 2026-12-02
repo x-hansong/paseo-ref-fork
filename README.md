@@ -21,6 +21,7 @@ Works across different model providers, Paseo agent profiles, and workspace mode
 ## Features
 
 - **Fork from any completed turn**: Trigger from the inline per-turn Ref Fork bar, `/rfork`, or the Command Center.
+- **One-click `Copy Ref` per turn**: Click **Copy Ref** next to **Ref Fork** at the end of any turn to snapshot that session up to the clicked turn and copy a clean Markdown reference (turn content + Paseo Agent ID + read-only snapshot path) ready to paste into another session.
 - **Lazy context handoff (`focused` by default)**:
   - `focused` (default): Sends only source session metadata, short status hints for the cutoff turn, ground rules, and your new fork instruction.
   - `recent`: Also inlines the latest cutoff turn verbatim within a configurable character budget.

@@ -17,6 +17,7 @@ import {
   REF_FORK_LABEL_KEY,
   REF_FORK_METADATA_KEY,
   lineageCardDataSchema,
+  type copyTurnRefRpc,
   type createRefForkRpc,
   type inspectTurnsRpc,
   type readSnapshotPreviewRpc,
@@ -28,7 +29,11 @@ import {
   type RefForkSettings,
   type refForkSettingsSchema,
 } from "../shared/settings";
-import { buildHandoffPrompt, buildStandbySystemContext } from "./prompt";
+import {
+  buildCopyTurnRefText,
+  buildHandoffPrompt,
+  buildStandbySystemContext,
+} from "./prompt";
 import {
   loadSnapshotById,
   resolveTranscriptPathIfExists,
@@ -60,6 +65,15 @@ async function readSettings(settings: SettingsHandle): Promise<RefForkSettings> 
 
 function makeForkId(): string {
   return `rf_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}`;
+}
+
+function makeCopyRefId(
+  agentId: string,
+  cutoffTurnIndex: number,
+  cutoffSeq: number | null,
+): string {
+  const safeAgent = agentId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 12) || "agent";
+  return `ref_${safeAgent}_t${cutoffTurnIndex}_s${cutoffSeq ?? 0}`;
 }
 
 function stripRefForkPrefix(title: string): string {
@@ -418,5 +432,70 @@ export async function handleReadSnapshotPreview(
     forkedAt: snapshot.forkedAt,
     transcriptPath,
     turns: snapshot.turns.map(toTurnSummary),
+  };
+}
+
+export async function handleCopyTurnRef(
+  input: RpcInput<typeof copyTurnRefRpc>,
+  context: PluginHandlerContext,
+  settingsHandle: SettingsHandle,
+): Promise<RpcOutput<typeof copyTurnRefRpc>> {
+  const { paseo } = context;
+  const settings = await readSettings(settingsHandle);
+
+  const sourceHandle = paseo.agents.ref(input.agentId);
+  const refreshed = await sourceHandle.refresh();
+  if (!refreshed) {
+    throw new Error(`Agent not found: ${input.agentId}`);
+  }
+  const sourceAgent = refreshed.agent;
+  const sourceTitle = sourceAgent.title?.trim() || `${sourceAgent.provider} session`;
+  const sourceProviderLabel = sourceAgent.model
+    ? `${sourceAgent.provider}/${sourceAgent.model}`
+    : sourceAgent.provider;
+
+  const entries = await fetchAllTimelineEntries(paseo, input.agentId);
+  const allTurns = groupEntriesIntoTurns(entries);
+  const { selectedTurns, cutoffTurnIndex, cutoffSeq } = sliceTurnsByCutoff(allTurns, {
+    cutoffTurnIndex: input.cutoffTurnIndex,
+    cutoffSeq: input.cutoffSeq,
+  });
+
+  const refId = makeCopyRefId(sourceAgent.id, cutoffTurnIndex, cutoffSeq);
+  const snapshot: StoredSnapshot = {
+    version: 1,
+    forkId: refId,
+    sourceAgentId: sourceAgent.id,
+    sourceWorkspaceId: sourceAgent.workspaceId ?? null,
+    sourceTitle,
+    sourceProvider: sourceProviderLabel,
+    sourceCwd: sourceAgent.cwd,
+    cutoffSeq,
+    cutoffTurnIndex,
+    totalSourceTurns: allTurns.length,
+    forkedAt: new Date().toISOString(),
+    turns: selectedTurns,
+  };
+
+  // Always export the cleaned Markdown transcript for Copy Ref so any target agent can read it directly.
+  const { snapshotPath, transcriptPath } = await saveSnapshot(snapshot, true);
+
+  const text = buildCopyTurnRefText({
+    snapshot,
+    snapshotPath,
+    transcriptPath,
+    mode: settings.copyRefMode,
+    charBudget: settings.tailCharBudget,
+    locale: input.locale ?? "en",
+  });
+
+  return {
+    refId,
+    agentId: sourceAgent.id,
+    turnIndex: cutoffTurnIndex,
+    totalTurns: allTurns.length,
+    snapshotPath,
+    transcriptPath,
+    text,
   };
 }

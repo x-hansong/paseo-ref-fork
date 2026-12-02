@@ -68,6 +68,12 @@ export const EN_MESSAGES = {
   workspaceWorktree: "New Git Worktree (isolated code)",
   worktreeBranchPlaceholder: "New branch name (blank auto-generates rfork/…)",
   worktreeBasePlaceholder: "Base branch/ref (optional, e.g. main or origin/main)",
+  worktreeNotGitTitle: "Current directory is not a Git repository",
+  worktreeNotGitWithCandidates:
+    "{{cwd}} is not a Git repo. Pick one of the detected Git repositories below or enter a repo path:",
+  worktreeNotGitNoCandidates:
+    "{{cwd}} is not a Git repo. Enter a Git repository path below, or switch back to New tab in current Workspace.",
+  worktreeRepoPathPlaceholder: "Git repository absolute path (e.g. /path/to/repo)",
   contextModeLabel: "Context handoff mode",
   contextModeFocused: "Reference only (Focused)",
   contextModeRecent: "Include latest turn (Recent)",
@@ -229,6 +235,12 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   workspaceWorktree: "新建 Git Worktree（隔离代码）",
   worktreeBranchPlaceholder: "新分支名（留空自动生成 rfork/…）",
   worktreeBasePlaceholder: "Base 分支/Ref（可选，如 main 或 origin/main）",
+  worktreeNotGitTitle: "当前工作目录不是 Git 仓库",
+  worktreeNotGitWithCandidates:
+    "{{cwd}} 不是 Git 仓库。请选择下方自动识别到的 Git 仓库，或手动输入仓库路径：",
+  worktreeNotGitNoCandidates:
+    "{{cwd}} 不是 Git 仓库。请手动输入一个 Git 仓库绝对路径，或切回「当前 Workspace 开新 Tab」。",
+  worktreeRepoPathPlaceholder: "Git 仓库绝对路径（例如 /home/user/projects/my-repo）",
   contextModeLabel: "上下文传递模式",
   contextModeFocused: "纯引用（Focused）",
   contextModeRecent: "附带最新 1 轮全文（Recent）",

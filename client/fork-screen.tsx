@@ -122,6 +122,7 @@ export function RefForkScreen({
   const [workspaceMode, setWorkspaceMode] = useState<"same" | "worktree">(
     settings.defaultWorkspaceMode,
   );
+  const [worktreeSourceCwd, setWorktreeSourceCwd] = useState("");
   const [worktreeBranchName, setWorktreeBranchName] = useState("");
   const [worktreeBaseBranch, setWorktreeBaseBranch] = useState("");
   const [contextMode, setContextMode] = useState<RefForkContextMode>(
@@ -146,6 +147,9 @@ export function RefForkScreen({
     setAutoRunFailed(null);
     setContextMode(initialContextMode ?? settings.defaultContextMode);
     setWorkspaceMode(settings.defaultWorkspaceMode);
+    setWorktreeSourceCwd("");
+    setWorktreeBranchName("");
+    setWorktreeBaseBranch("");
     setIntent(initialIntent ?? settings.defaultIntent);
     setTargetKind("same");
     setSelectedProfileId("");
@@ -286,6 +290,12 @@ export function RefForkScreen({
       setSelectedModeId(fallbackProv.defaultModeId ?? "");
     }
 
+    if (!data.isGitRepo && data.candidateGitRepos.length > 0) {
+      setWorktreeSourceCwd(data.candidateGitRepos[0]!);
+    } else {
+      setWorktreeSourceCwd("");
+    }
+
     setInitializedKey(paramKey);
   }, [
     inspectQuery.data,
@@ -350,6 +360,9 @@ export function RefForkScreen({
         ...(providerSpec ? { provider: providerSpec } : {}),
         ...(modeId ? { modeId } : {}),
         workspaceMode,
+        ...(workspaceMode === "worktree" && worktreeSourceCwd.trim()
+          ? { worktreeSourceCwd: worktreeSourceCwd.trim() }
+          : {}),
         ...(workspaceMode === "worktree" && worktreeBranchName.trim()
           ? { worktreeBranchName: worktreeBranchName.trim() }
           : {}),
@@ -1032,6 +1045,76 @@ export function RefForkScreen({
 
         {workspaceMode === "worktree" && (
           <View style={{ gap: 8, paddingTop: 4 }}>
+            {!data.isGitRepo && (
+              <View
+                style={{
+                  backgroundColor: colors.surface2,
+                  borderLeftWidth: 3,
+                  borderLeftColor: colors.statusWarning,
+                  borderRadius: 6,
+                  padding: 10,
+                  gap: 6,
+                }}
+              >
+                <Text style={{ color: colors.statusWarning, fontSize: 12, fontWeight: "600" }}>
+                  {t("worktreeNotGitTitle")}
+                </Text>
+                <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                  {data.candidateGitRepos.length > 0
+                    ? t("worktreeNotGitWithCandidates", { cwd: data.cwd })
+                    : t("worktreeNotGitNoCandidates", { cwd: data.cwd })}
+                </Text>
+                {data.candidateGitRepos.length > 0 && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 2 }}>
+                    {data.candidateGitRepos.map((repoPath) => {
+                      const active = worktreeSourceCwd.trim() === repoPath;
+                      const shortLabel = repoPath.split("/").filter(Boolean).pop() ?? repoPath;
+                      return (
+                        <Pressable
+                          key={repoPath}
+                          accessibilityRole="button"
+                          onPress={() => setWorktreeSourceCwd(repoPath)}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 6,
+                            borderWidth: 1,
+                            borderColor: active ? colors.accent : colors.border,
+                            backgroundColor: active ? colors.surface1 : colors.surface0,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color: active ? colors.accent : colors.foreground,
+                              fontSize: 12,
+                              fontWeight: active ? "600" : "500",
+                            }}
+                          >
+                            {shortLabel}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+                <TextInput
+                  value={worktreeSourceCwd}
+                  onChangeText={setWorktreeSourceCwd}
+                  placeholder={t("worktreeRepoPathPlaceholder")}
+                  placeholderTextColor={colors.foregroundMuted}
+                  style={{
+                    color: colors.foreground,
+                    backgroundColor: colors.surface0,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    fontSize: 12,
+                  }}
+                />
+              </View>
+            )}
             <TextInput
               value={worktreeBranchName}
               onChangeText={setWorktreeBranchName}

@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { access, readdir } from "node:fs/promises";
+import path from "node:path";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type {
   PluginHandlerContext,
@@ -85,9 +87,89 @@ function slugifyBranch(title: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 28);
+    .slice(0, 28)
+    .replace(/-+$/g, "");
   const suffix = crypto.randomBytes(2).toString("hex");
   return `rfork/${clean || "session"}-${suffix}`;
+}
+
+function normalizeBranchInput(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9/-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/\/{2,}/g, "/")
+    .replace(/^[-/]+|[-/]+$/g, "")
+    .slice(0, 100)
+    .replace(/[-/]+$/g, "");
+}
+
+async function hasDotGit(dirPath: string): Promise<boolean> {
+  try {
+    await access(path.join(dirPath, ".git"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function findGitRepoRoot(startPath: string): Promise<string | null> {
+  let current = path.resolve(startPath);
+  for (let depth = 0; depth < 20; depth += 1) {
+    if (await hasDotGit(current)) {
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return null;
+}
+
+async function discoverCandidateGitRepos(
+  baseCwd: string,
+  modifiedFiles: string[],
+): Promise<string[]> {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+
+  const addIfUnique = (repoRoot: string | null) => {
+    if (!repoRoot || seen.has(repoRoot)) return;
+    seen.add(repoRoot);
+    ordered.push(repoRoot);
+  };
+
+  // 1. Prioritize git repos touched in the conversation's edited files.
+  const checkedDirs = new Set<string>();
+  for (const filePath of modifiedFiles) {
+    const abs = path.isAbsolute(filePath) ? filePath : path.resolve(baseCwd, filePath);
+    const dir = path.dirname(abs);
+    if (checkedDirs.has(dir)) continue;
+    checkedDirs.add(dir);
+    addIfUnique(await findGitRepoRoot(dir));
+    if (ordered.length >= 12) return ordered;
+  }
+
+  // 2. Also scan immediate child directories of baseCwd (common for multi-repo folders like ~/projects).
+  try {
+    const entries = await readdir(baseCwd, { withFileTypes: true });
+    const childDirs = entries
+      .filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules")
+      .map((e) => path.join(baseCwd, e.name))
+      .slice(0, 40);
+    const checks = await Promise.all(
+      childDirs.map(async (dir) => ((await hasDotGit(dir)) ? dir : null)),
+    );
+    for (const repo of checks) {
+      addIfUnique(repo);
+      if (ordered.length >= 12) break;
+    }
+  } catch {
+    // Ignore unreadable directories.
+  }
+
+  return ordered;
 }
 
 export async function handleInspectTurns(
@@ -109,6 +191,12 @@ export async function handleInspectTurns(
   ]);
 
   const turns = groupEntriesIntoTurns(entries).map(toTurnSummary);
+  const gitRepoRoot = await findGitRepoRoot(agent.cwd);
+  const isGitRepo = Boolean(gitRepoRoot);
+  const touchedFiles = turns.flatMap((t) => t.modifiedFiles);
+  const candidateGitRepos = isGitRepo
+    ? []
+    : await discoverCandidateGitRepos(agent.cwd, touchedFiles);
 
   const profiles = (configResult?.config.agentProfiles ?? []).map((p) => ({
     id: p.id,
@@ -145,6 +233,9 @@ export async function handleInspectTurns(
     workspaceId: agent.workspaceId ?? null,
     title: agent.title?.trim() || `${agent.provider} session`,
     cwd: agent.cwd,
+    isGitRepo,
+    gitRepoRoot,
+    candidateGitRepos,
     provider: agent.provider,
     model: agent.model ?? null,
     turns,
@@ -295,20 +386,31 @@ export async function handleCreateRefFork(
   let targetCwd = sourceAgent.cwd;
 
   if (workspaceMode === "worktree") {
-    const branchName = input.worktreeBranchName?.trim() || slugifyBranch(baseTitle);
+    const requestedWorktreeCwd = input.worktreeSourceCwd?.trim() || sourceAgent.cwd;
+    const resolvedRepoRoot = await findGitRepoRoot(requestedWorktreeCwd);
+    if (!resolvedRepoRoot) {
+      throw new Error(
+        `Cannot create Git worktree: "${requestedWorktreeCwd}" is not inside a Git repository. Select a Git repository folder or use "New tab in current Workspace".`,
+      );
+    }
+
+    const rawBranch = input.worktreeBranchName?.trim();
+    const branchName = rawBranch
+      ? normalizeBranchInput(rawBranch) || slugifyBranch(baseTitle)
+      : slugifyBranch(baseTitle);
     const baseBranch = input.worktreeBaseBranch?.trim() || undefined;
     const workspace = await paseo.workspaces.create({
       title: forkTitle,
       source: {
         kind: "worktree",
-        cwd: sourceAgent.cwd,
+        cwd: requestedWorktreeCwd,
         action: "branch-off",
         branchName,
         ...(baseBranch ? { baseBranch } : {}),
       },
     });
     targetWorkspaceId = workspace.id;
-    targetCwd = workspace.directory ?? sourceAgent.cwd;
+    targetCwd = workspace.directory ?? requestedWorktreeCwd;
   }
 
   // 5. Prepare handoff context:

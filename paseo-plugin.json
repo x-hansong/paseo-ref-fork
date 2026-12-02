@@ -1,0 +1,15 @@
+{
+  "id": "paseo-ref-fork",
+  "name": "Reference Fork",
+  "description": "Fork any conversation turn into a fresh cross-model session backed by lazy read-only parent memory tools.",
+  "translations": {
+    "zh-CN": {
+      "name": "引用分叉",
+      "description": "从任意历史轮次发起清爽的跨模型会话分叉，通过只读外挂记忆工具按需回溯父对话。"
+    }
+  },
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.18.2"
+  }
+}

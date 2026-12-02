@@ -1,0 +1,65 @@
+import type { PluginServerContext } from "@getpaseo/plugin/server";
+import {
+  REF_FORK_LABEL_KEY,
+  createRefForkRpc,
+  inspectTurnsRpc,
+  readSnapshotPreviewRpc,
+} from "./shared/contracts";
+import { refForkSettings } from "./shared/settings";
+import {
+  handleCreateRefFork,
+  handleInspectTurns,
+  handleReadSnapshotPreview,
+} from "./server/fork";
+import { buildSystemPromptReminder } from "./server/prompt";
+import { PARENT_MEMORY_TOOLS, parseLineage } from "./server/tools";
+import { PerTurnForkBarPublisher } from "./server/turn-bar";
+
+export default function contribute(server: PluginServerContext) {
+  const settings = server.registerSettings(refForkSettings);
+
+  // 1. Register RPC handlers for inspecting parent turns, creating a Reference Fork, and previewing snapshots.
+  server.handle(inspectTurnsRpc, (input, context) => handleInspectTurns(input, context));
+  server.handle(createRefForkRpc, (input, context) =>
+    handleCreateRefFork(input, context, settings),
+  );
+  server.handle(readSnapshotPreviewRpc, (input) => handleReadSnapshotPreview(input));
+
+  // 2. Dynamically attach external-memory tools & brief reminder ONLY to Reference Forked agents.
+  const removeOpenHook = server.addHook("agent.open.before", async ({ request }) => {
+    if (request.purpose === "history" || request.background) return;
+
+    const lineage = parseLineage(request.metadata);
+    const hasLabel = request.labels[REF_FORK_LABEL_KEY] === "true";
+    if (!lineage && !hasLabel) return;
+
+    const reminder = buildSystemPromptReminder(lineage?.ancestors.length ?? 1);
+    return {
+      ...request,
+      appendSystemPrompt: [...(request.appendSystemPrompt ?? []), reminder],
+      tools: [...request.tools, ...PARENT_MEMORY_TOOLS],
+    };
+  });
+
+  // 3. Optionally append a subtle per-turn Ref Fork trigger row after each completed turn.
+  const turnBarPublisher = new PerTurnForkBarPublisher(settings);
+  turnBarPublisher.start();
+
+  const removeTurnBefore = server.addHook("agent.turn.before", async (event) => {
+    turnBarPublisher.onTurnBefore(event);
+  });
+  const removeTurnAfter = server.addHook("agent.turn.after", async (event, context) => {
+    await turnBarPublisher.onTurnAfter(event, context);
+  });
+  const removeArchiveAfter = server.addHook("agent.archive.after", async (event) => {
+    turnBarPublisher.onAgentArchived(event.agent.id);
+  });
+
+  return () => {
+    turnBarPublisher.dispose();
+    removeOpenHook();
+    removeTurnBefore();
+    removeTurnAfter();
+    removeArchiveAfter();
+  };
+}

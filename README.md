@@ -1,0 +1,93 @@
+# Reference Fork (`paseo-ref-fork`)
+
+A [Paseo](https://paseo.sh) plugin that forks any turn of an existing conversation into a fresh, independent agent session with **lazy read-only external memory** instead of dumping the entire parent transcript into the new context window.
+
+Works across different model providers, Paseo agent profiles, and workspace modes (`same` workspace or a new Git `worktree`), including multi-generation forks.
+
+## Features
+
+- **Fork from any completed turn**: Trigger from the inline per-turn Ref Fork bar, `/rfork`, or the Command Center.
+- **Orca-style lazy context handoff (`focused` by default)**:
+  - `focused` (default): Sends only source session metadata, short status hints for the cutoff turn, ground rules, and your new fork instruction.
+  - `recent`: Also inlines the latest cutoff turn verbatim within a configurable character budget.
+  - `full`: Pure reference-only prompt instructing the new agent to read the parent history on demand before continuing.
+- **Scoped read-only parent memory tools**: Attached only to Reference Forked agents via `agent.open.before`:
+  - `list_parent_turns` — Browse indexed parent turns, previews, tool counts, and edited files.
+  - `search_parent_session` — Search parent history by keyword or regex across user, assistant, tool, or reasoning scopes.
+  - `read_parent_session` — Read specific turns verbatim with optional tool outputs and reasoning blocks.
+  - Supports multi-generation lineage traversal via `ancestorIndex` (`0` = direct parent, `1` = grandparent, ...).
+- **Cross-provider & profile switching**: Switch provider, model, session mode, or Paseo agent profile when forking.
+- **Read-only Markdown fallback**: Optionally writes `parent-transcript.md` alongside `snapshot.json` under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
+- **Top-of-timeline lineage card**: Clearly displays the source session, cutoff turn, lineage depth, and external-memory status in the new session.
+
+## Requirements
+
+- Paseo `>= 0.18.2`
+- Plugins enabled on the target Paseo daemon (`pluginsEnabled: true`)
+
+## Installation
+
+Install directly from GitHub on your Paseo daemon:
+
+```bash
+paseo plugin add git:x-hansong/paseo-ref-fork
+```
+
+Verify that the plugin is running:
+
+```bash
+paseo plugin ls
+```
+
+## Usage
+
+### Slash command (`/rfork`)
+
+Run `/rfork` inside any active agent composer:
+
+```text
+/rfork [--go] [--focused|--recent|--full] [provider/model | @profile] [instruction]
+```
+
+Examples:
+
+- `/rfork` — Open the Reference Fork screen with the Turn Picker.
+- `/rfork --go Fix the failing unit test` — Immediately fork from the latest turn with your instruction.
+- `/rfork --go codex/gpt-5.4 Review the recent refactor` — Immediately fork into another provider/model.
+- `/rfork --go @reviewer Audit the diff since main` — Fork using a configured Paseo profile.
+- `/rfork --recent Continue from the last step` — Open with `recent` context mode preselected.
+
+### Inline per-turn bar & Command Center
+
+- Click **Ref Fork** on the inline bar at the end of any completed turn to fork from that exact turn.
+- Open the Command Center (`Cmd+K` / `Ctrl+K`) inside an agent and run **Reference Fork**.
+
+### Settings
+
+Configure defaults under **Settings > Plugins > Reference Fork**:
+
+- Show per-turn Ref Fork trigger bar
+- Default workspace mode (`same` or `worktree`)
+- Default launch intent (`continue` or `standby`)
+- Default context mode (`focused`, `recent`, or `full`) and `recent` character budget
+- Export fallback `parent-transcript.md`
+
+## Development
+
+```bash
+npm install
+npm run typecheck
+paseo plugin install /absolute/path/to/paseo-ref-fork
+paseo plugin reload paseo-ref-fork
+paseo plugin logs paseo-ref-fork
+```
+
+## Privacy & Data Flow
+
+- Snapshots are stored locally under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
+- The plugin makes no external network requests itself.
+- When a forked agent runs, the handoff prompt and any parent-turn excerpts retrieved via `list_parent_turns`, `search_parent_session`, or `read_parent_session` are sent to the target agent's configured model provider.
+
+## License
+
+MIT

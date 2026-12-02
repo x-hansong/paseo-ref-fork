@@ -1,0 +1,37 @@
+# 引用分叉
+
+引用分叉可以从现有 Paseo 会话的任意已完成轮次创建一个全新的独立 Agent 会话，无需将整段父会话聊天记录粘贴进新上下文窗口，并支持跨模型提供商、跨 Profile 与不同工作区模式。
+
+## 工作原理
+
+触发引用分叉时，插件会截取源会话截至目标轮次的时间线，写入本地只读快照，并以以下配置启动新 Agent：
+
+- 按所选上下文模式构造精简的初始交接提示词：
+  - `focused`（默认）：仅包含源会话元信息、截断轮次的简短状态提示、基本规则以及新的分叉指令。
+  - `recent`：在字符预算内额外内联最近一轮截断对话的原文。
+  - `full`：采用纯引用提示词，引导新 Agent 在继续前通过外挂记忆工具查阅父会话历史。
+- 明确要求新 Agent 以当前工作区文件和 `git status` 为准，而非盲信历史对话记录。
+- 仅通过 `agent.open.before` 为引用分叉创建的 Agent 挂载三个只读外挂记忆工具：`list_parent_turns`、`search_parent_session` 和 `read_parent_session`；多代连续分叉可通过 `ancestorIndex` 逐代向上回溯祖先快照。
+- 可选导出清洗后的 Markdown 文本快照（`parent-transcript.md`），在不支持插件工具的运行时作为只读回退来源。
+- 在新会话时间线顶部展示血缘信息卡片，标明来源会话、截断轮次和外挂记忆状态。
+
+你可以通过每轮末尾的内联 Ref Fork 触发条、`/rfork` 斜杠命令（支持 `--go`、`--focused`、`--recent`、`--full`、`provider/model` 或 `@profile` 参数），或 Command Center 发起引用分叉。
+
+## 配置说明
+
+需要 Paseo 0.18.2 或更高版本，并在目标 Daemon 上开启插件开关。无需额外外部账号、API 密钥或第三方命令行工具。
+
+可在 Settings > Plugins > Reference Fork 中配置以下主机级选项：
+
+- 是否在每轮完成后的时间线末尾显示内联 Ref Fork 触发条。
+- 默认工作区模式（复用当前工作区 `same` 或新建 `worktree`）。
+- 默认启动意图（立即继续执行 `continue` 或待命 `standby`）。
+- 默认上下文模式（`focused`、`recent` 或 `full`）以及 `recent` 模式的字符预算。
+- 是否在 `snapshot.json` 同目录额外生成 `parent-transcript.md` 只读回退文件。
+
+## 能力、数据访问与限制
+
+- 读取本地 Daemon 上源 Agent 的 Paseo 时间线、已配置的 Agent Profile 以及 Provider/模型目录。
+- 在 `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/` 目录下保存只读轮次快照。
+- 插件本身不发起外部网络请求；但在新会话运行时，交接提示词以及新 Agent 通过外挂记忆工具读取的父会话片段会发送给目标 Agent 所配置的模型提供商。
+- 从历史中间轮次分叉时，仅将父会话外挂记忆截断到所选轮次，不会回滚磁盘上的工作区文件；交接提示词会提醒新 Agent 以当前工作区与 git 状态为准。

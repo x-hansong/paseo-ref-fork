@@ -4,6 +4,16 @@ A [Paseo](https://paseo.sh) plugin that forks any turn of an existing conversati
 
 Works across different model providers, Paseo agent profiles, and workspace modes (`same` workspace or a new Git `worktree`), including multi-generation forks.
 
+## Screenshots
+
+### Forked Session Timeline (Lineage Card, Lazy External Memory & Per-Turn Ref Fork Bar)
+
+![Reference Fork Timeline](assets/screenshot-timeline.png)
+
+### Reference Fork Screen (Turn Cutoff Picker, Cross-Model Switching & Context Modes)
+
+![Reference Fork Screen](assets/screenshot-fork-screen.png)
+
 ## Features
 
 - **Fork from any completed turn**: Trigger from the inline per-turn Ref Fork bar, `/rfork`, or the Command Center.

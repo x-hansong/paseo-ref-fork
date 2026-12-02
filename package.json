@@ -1,6 +1,6 @@
 {
   "name": "paseo-ref-fork",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Fork any Paseo conversation turn into a fresh cross-model session backed by lazy read-only parent memory tools.",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "paseo-plugin.json",
     "OVERVIEW.md",
     "OVERVIEW.*.md",
+    "assets/",
     "index.client.ts",
     "index.client.tsx",
     "index.server.ts",

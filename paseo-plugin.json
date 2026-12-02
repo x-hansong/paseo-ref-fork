@@ -8,7 +8,10 @@
       "description": "从任意历史轮次发起清爽的跨模型会话分叉，通过只读外挂记忆工具按需回溯父对话。"
     }
   },
-  "media": [],
+  "media": [
+    "assets/screenshot-timeline.png",
+    "assets/screenshot-fork-screen.png"
+  ],
   "requirements": {
     "paseo": ">=0.18.2"
   }

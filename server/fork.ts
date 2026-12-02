@@ -4,7 +4,13 @@ import type {
   PluginHandlerContext,
   PluginSettings,
 } from "@getpaseo/plugin/server";
-import type { JsonValue } from "@getpaseo/protocol/agent-types";
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
 import {
   LINEAGE_CARD_KIND,
   LINEAGE_CARD_VERSION,

@@ -1,5 +1,11 @@
-import type { PaseoApi } from "@getpaseo/client";
-import type { AgentTimelineItem, ToolCallTimelineItem } from "@getpaseo/protocol/agent-types";
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+
+type PaseoApi = PluginHandlerContext["paseo"];
+type TimelinePage = Awaited<
+  ReturnType<ReturnType<PaseoApi["agents"]["ref"]>["timeline"]["refetch"]>
+>;
+type AgentTimelineItem = TimelinePage["entries"][number]["item"];
+type ToolCallTimelineItem = Extract<AgentTimelineItem, { type: "tool_call" }>;
 import {
   LINEAGE_CARD_KIND,
   TURN_BAR_KIND,

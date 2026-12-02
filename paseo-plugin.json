@@ -14,6 +14,6 @@
     "assets/screenshot-fork-options.png"
   ],
   "requirements": {
-    "paseo": ">=0.18.2"
+    "paseo": ">=0.18.0"
   }
 }

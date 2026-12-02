@@ -56,7 +56,7 @@ interface RawTimelineEntry {
   item: AgentTimelineItem;
 }
 
-// Strip ANSI CSI/OSC escape sequences and normalize line endings (inspired by Orca).
+// Strip ANSI CSI/OSC escape sequences and normalize line endings.
 // eslint-disable-next-line no-control-regex
 const ANSI_OSC_RE = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
 // eslint-disable-next-line no-control-regex

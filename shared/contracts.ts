@@ -30,6 +30,7 @@ export const lineageCardDataSchema = z.object({
   transcriptPath: z.string().nullable(),
   forkedAt: z.string(),
   ancestorCount: z.number().int().positive(),
+  standby: z.boolean().optional(),
 });
 
 export type LineageCardData = z.output<typeof lineageCardDataSchema>;
@@ -52,6 +53,7 @@ export type RefForkAncestor = z.output<typeof refForkAncestorSchema>;
 export const refForkLineageSchema = z.object({
   version: z.literal(1),
   ancestors: z.array(refForkAncestorSchema).min(1),
+  standbyContextPath: z.string().nullable().optional(),
 });
 
 export type RefForkLineage = z.output<typeof refForkLineageSchema>;
@@ -150,6 +152,7 @@ export const createRefForkRpc = defineRpc({
     cutoffTurnIndex: z.number().int().nonnegative(),
     totalSourceTurns: z.number().int().nonnegative(),
     transcriptPath: z.string().nullable(),
+    standby: z.boolean(),
   }),
 });
 

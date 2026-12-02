@@ -25,8 +25,15 @@ import {
   type RefForkContextMode,
   refForkSettings,
 } from "../shared/settings";
+import { useRefForkI18n } from "./i18n";
 
 type TargetKind = "same" | "profile" | "provider";
+export type PrepareStandbyComposerFn = (agentId: string, draftText?: string) => void;
+
+function parseIntent(value: string | undefined): "continue" | "standby" | undefined {
+  if (value === "continue" || value === "standby") return value;
+  return undefined;
+}
 
 function parseContextMode(value: string | undefined): RefForkContextMode | undefined {
   if (value === "focused" || value === "recent" || value === "full") return value;
@@ -50,7 +57,19 @@ function formatChars(chars: number): string {
   return String(chars);
 }
 
-export function RefForkScreen({ theme, layout, params, navigation }: PluginScreenProps) {
+export function createRefForkScreen(prepareStandbyComposer?: PrepareStandbyComposerFn) {
+  return function BoundRefForkScreen(props: PluginScreenProps) {
+    return <RefForkScreen {...props} prepareStandbyComposer={prepareStandbyComposer} />;
+  };
+}
+
+export function RefForkScreen({
+  theme,
+  layout,
+  params,
+  navigation,
+  prepareStandbyComposer,
+}: PluginScreenProps & { prepareStandbyComposer?: PrepareStandbyComposerFn }) {
   const agentId = params.agentId?.trim() ?? "";
   const initialCutoffSeq = parseNonNegativeInt(params.cutoffSeq);
   const initialCutoffTurnIndex = parsePositiveInt(params.cutoffTurnIndex);
@@ -58,6 +77,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
   const initialProviderHint = params.providerHint?.trim() ?? "";
   const initialProfileHint = params.profileHint?.trim() ?? "";
   const initialContextMode = parseContextMode(params.contextMode);
+  const initialIntent = parseIntent(params.intent);
   const isAutoRun = params.autoRun === "1";
 
   const paramKey = [
@@ -67,6 +87,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
     initialProviderHint,
     initialProfileHint,
     initialContextMode ?? "",
+    initialIntent ?? "",
     initialInstruction,
     isAutoRun ? "1" : "0",
   ].join("|");
@@ -74,6 +95,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
   const inspectTurns = useRpc(inspectTurnsRpc);
   const createRefFork = useRpc(createRefForkRpc);
   const toast = useToast();
+  const { lang, t, setLanguage } = useRefForkI18n();
   const settingsState = useSettings(refForkSettings);
   const settings =
     settingsState.status === "ready" ? settingsState.values : DEFAULT_REF_FORK_SETTINGS;
@@ -105,7 +127,9 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
   const [contextMode, setContextMode] = useState<RefForkContextMode>(
     initialContextMode ?? settings.defaultContextMode,
   );
-  const [intent, setIntent] = useState<"continue" | "standby">(settings.defaultIntent);
+  const [intent, setIntent] = useState<"continue" | "standby">(
+    initialIntent ?? settings.defaultIntent,
+  );
   const [instruction, setInstruction] = useState(initialInstruction);
   const [customTitle, setCustomTitle] = useState("");
   const [initializedKey, setInitializedKey] = useState<string>("");
@@ -122,7 +146,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
     setAutoRunFailed(null);
     setContextMode(initialContextMode ?? settings.defaultContextMode);
     setWorkspaceMode(settings.defaultWorkspaceMode);
-    setIntent(settings.defaultIntent);
+    setIntent(initialIntent ?? settings.defaultIntent);
     setTargetKind("same");
     setSelectedProfileId("");
     setSelectedProvider("");
@@ -135,18 +159,22 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
   useEffect(() => {
     if (settingsState.status === "ready" && initializedKey !== paramKey) {
       setWorkspaceMode(settingsState.values.defaultWorkspaceMode);
-      setIntent(settingsState.values.defaultIntent);
+      if (!initialIntent) {
+        setIntent(settingsState.values.defaultIntent);
+      }
       if (!initialContextMode) {
         setContextMode(settingsState.values.defaultContextMode);
       }
     }
-  }, [settingsState, initializedKey, paramKey, initialContextMode]);
+  }, [settingsState, initializedKey, paramKey, initialContextMode, initialIntent]);
 
   // Instant `/rfork --go` execution path: respects server settings defaults, @profile, and navigates to the new agent.
   useEffect(() => {
     if (!isAutoRun || !agentId) return;
     if (autoRunTriggeredKeyRef.current === paramKey) return;
     autoRunTriggeredKeyRef.current = paramKey;
+
+    const trimmedDraft = initialInstruction.trim();
 
     void createRefFork({
       sourceAgentId: agentId,
@@ -155,15 +183,22 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
       ...(initialProfileHint ? { profileHint: initialProfileHint } : {}),
       ...(initialProviderHint ? { provider: initialProviderHint } : {}),
       ...(initialContextMode ? { contextMode: initialContextMode } : {}),
-      ...(initialInstruction.trim() ? { instruction: initialInstruction.trim() } : {}),
+      ...(initialIntent ? { intent: initialIntent } : {}),
+      ...(trimmedDraft ? { instruction: trimmedDraft } : {}),
     })
       .then((result) => {
         toast.show(
-          `已创建 Reference Fork（索引 ${result.cutoffTurnIndex}/${result.totalSourceTurns} 轮）`,
+          t(result.standby ? "createdStandbyToast" : "createdToast", {
+            cutoff: result.cutoffTurnIndex,
+            total: result.totalSourceTurns,
+          }),
           { variant: "success" },
         );
         if (navigation?.openAgent) {
           navigation.openAgent({ agentId: result.agentId });
+        }
+        if (result.standby) {
+          prepareStandbyComposer?.(result.agentId, trimmedDraft || undefined);
         }
       })
       .catch((error) => {
@@ -180,10 +215,13 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
     initialProfileHint,
     initialProviderHint,
     initialContextMode,
+    initialIntent,
     initialInstruction,
     createRefFork,
     navigation,
+    prepareStandbyComposer,
     toast,
+    t,
   ]);
 
   // Initialize turn cutoff & target selection once inspection payload loads.
@@ -196,7 +234,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
         const clamped = Math.max(1, Math.min(data.turns.length, initialCutoffTurnIndex));
         setSelectedTurnIndex(clamped);
       } else if (initialCutoffSeq !== undefined) {
-        const matching = data.turns.filter((t) => t.seqStart <= initialCutoffSeq);
+        const matching = data.turns.filter((turn) => turn.seqStart <= initialCutoffSeq);
         const picked = matching[matching.length - 1] ?? data.turns[data.turns.length - 1]!;
         setSelectedTurnIndex(picked.turnIndex);
       } else {
@@ -277,11 +315,11 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
     const q = turnQuery.trim().toLowerCase();
     const matched = q
       ? turns.filter(
-          (t) =>
-            `#${t.turnIndex}`.includes(q) ||
-            t.userPreview.toLowerCase().includes(q) ||
-            t.assistantPreview.toLowerCase().includes(q) ||
-            t.modifiedFiles.some((f) => f.toLowerCase().includes(q)),
+          (turn) =>
+            `#${turn.turnIndex}`.includes(q) ||
+            turn.userPreview.toLowerCase().includes(q) ||
+            turn.assistantPreview.toLowerCase().includes(q) ||
+            turn.modifiedFiles.some((f) => f.toLowerCase().includes(q)),
         )
       : turns;
     return turnOrderNewestFirst ? [...matched].reverse() : matched;
@@ -290,7 +328,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
   const createMutation = useMutation({
     mutationFn: async () => {
       const data = inspectQuery.data;
-      if (!data) throw new Error("Source session data not loaded.");
+      if (!data) throw new Error(t("sourceNotLoaded"));
 
       let providerSpec: string | undefined;
       let profileId: string | undefined;
@@ -326,17 +364,31 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
     },
     onSuccess: (result) => {
       toast.show(
-        `已创建 Reference Fork（索引 ${result.cutoffTurnIndex}/${result.totalSourceTurns} 轮）`,
+        t(result.standby ? "createdStandbyToast" : "createdToast", {
+          cutoff: result.cutoffTurnIndex,
+          total: result.totalSourceTurns,
+        }),
         { variant: "success" },
       );
       if (navigation?.openAgent) {
         navigation.openAgent({ agentId: result.agentId });
+      }
+      if (result.standby) {
+        prepareStandbyComposer?.(result.agentId, instruction.trim() || undefined);
       }
     },
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : String(error));
     },
   });
+
+  const handleQuickLanguageSwitch = (next: "en" | "zh-CN") => {
+    void setLanguage(next).then((ok) => {
+      if (!ok) {
+        toast.error(t("saveSettingsFailed"));
+      }
+    });
+  };
 
   const colors = theme.colors;
   const pad = layout.compact ? 14 : 22;
@@ -365,7 +417,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
             maxWidth: 360,
           }}
         >
-          请在任意 Agent 会话中通过 /rfork、命令面板 (⌘K / Ctrl+K) 或每轮末尾的 Ref Fork 按钮触发。
+          {t("emptyHint")}
         </Text>
       </View>
     );
@@ -387,7 +439,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
           <>
             <Icon name="GitFork" size={26} color={colors.statusDanger} />
             <Text style={{ color: colors.statusDanger, fontSize: 15, fontWeight: "600" }}>
-              快速创建 Reference Fork 失败
+              {t("autoRunFailedTitle")}
             </Text>
             <Text
               style={{
@@ -404,7 +456,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
           <>
             <Loading />
             <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>
-              正在生成外部记忆快照并启动 Reference Fork 会话…
+              {t("autoRunLoading")}
             </Text>
           </>
         )}
@@ -432,12 +484,12 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
         }}
       >
         <Text style={{ color: colors.statusDanger, fontSize: 15, fontWeight: "600" }}>
-          无法读取源会话历史
+          {t("loadErrorTitle")}
         </Text>
         <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>
           {inspectQuery.error instanceof Error
             ? inspectQuery.error.message
-            : "请确认该 Agent 仍然存在且 Daemon 在线。"}
+            : t("loadErrorFallback")}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -452,7 +504,9 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
             borderColor: colors.border,
           }}
         >
-          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "500" }}>重试</Text>
+          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "500" }}>
+            {t("retry")}
+          </Text>
         </Pressable>
       </View>
     );
@@ -462,6 +516,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
   const totalTurns = data.turns.length;
   const effectiveTurn = selectedTurnIndex ?? totalTurns;
   const isMidConversationCutoff = totalTurns > 0 && effectiveTurn < totalTurns;
+  const sourceProviderDisplay = data.model ? `${data.provider}/${data.model}` : data.provider;
 
   const chipStyle = (active: boolean) => ({
     paddingHorizontal: 12,
@@ -499,7 +554,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
         paddingBottom: 40,
       }}
     >
-      {/* Source Header */}
+      {/* Source Header + Quick EN / 中文 Language Switch */}
       <View style={cardStyle}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Icon name="GitFork" size={18} color={colors.accent} />
@@ -509,13 +564,65 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
           >
             {data.title}
           </Text>
+          <View
+            style={{
+              flexDirection: "row",
+              borderRadius: 7,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface0,
+              overflow: "hidden",
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Switch language to English"
+              onPress={() => handleQuickLanguageSwitch("en")}
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                backgroundColor: lang === "en" ? colors.surface2 : "transparent",
+              }}
+            >
+              <Text
+                style={{
+                  color: lang === "en" ? colors.accent : colors.foregroundMuted,
+                  fontSize: 11,
+                  fontWeight: lang === "en" ? "600" : "500",
+                }}
+              >
+                EN
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="切换语言为中文"
+              onPress={() => handleQuickLanguageSwitch("zh-CN")}
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderLeftWidth: 1,
+                borderLeftColor: colors.border,
+                backgroundColor: lang === "zh-CN" ? colors.surface2 : "transparent",
+              }}
+            >
+              <Text
+                style={{
+                  color: lang === "zh-CN" ? colors.accent : colors.foregroundMuted,
+                  fontSize: 11,
+                  fontWeight: lang === "zh-CN" ? "600" : "500",
+                }}
+              >
+                中文
+              </Text>
+            </Pressable>
+          </View>
         </View>
         <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-          来源模型：{data.model ? `${data.provider}/${data.model}` : data.provider} · 共{" "}
-          {totalTurns} 轮
+          {t("sourceModelMeta", { provider: sourceProviderDisplay, total: totalTurns })}
         </Text>
         <Text style={{ color: colors.foregroundMuted, fontSize: 12 }} numberOfLines={1}>
-          工作目录：{data.cwd}
+          {t("sourceCwdMeta", { cwd: data.cwd })}
         </Text>
       </View>
 
@@ -532,7 +639,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Icon name="History" size={16} color={colors.foreground} />
             <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "600" }}>
-              1. 选择分叉轮次（截断点）
+              {t("sectionTurnsTitle")}
             </Text>
           </View>
           <Pressable
@@ -546,7 +653,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
             }}
           >
             <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
-              {turnOrderNewestFirst ? "最新在前" : "正序 1→N"}
+              {turnOrderNewestFirst ? t("orderNewestFirst") : t("orderOldestFirst")}
             </Text>
           </Pressable>
         </View>
@@ -563,18 +670,15 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
             }}
           >
             <Text style={{ color: colors.statusWarning, fontSize: 12, fontWeight: "600" }}>
-              已选择中间轮次截断：第 #{effectiveTurn} / {totalTurns} 轮
+              {t("midCutoffTitle", { turn: effectiveTurn, total: totalTurns })}
             </Text>
             <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-              第 #{effectiveTurn} 轮之后的对话会被隔离出外部记忆；但工作区文件仍反映当前磁盘状态，交接
-              Prompt 会自动提醒新 Agent 先核对 git status / git diff。
+              {t("midCutoffHint", { turn: effectiveTurn })}
             </Text>
           </View>
         ) : (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-            {totalTurns > 0
-              ? `当前选中：最新第 #${effectiveTurn} 轮（索引全部 1–${effectiveTurn} 轮为只读外部记忆）`
-              : "当前会话尚无已完成轮次，将仅传递工作区上下文。"}
+            {totalTurns > 0 ? t("latestCutoffHint", { turn: effectiveTurn }) : t("noTurnsHint")}
           </Text>
         )}
 
@@ -582,7 +686,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
           <TextInput
             value={turnQuery}
             onChangeText={setTurnQuery}
-            placeholder="搜索轮次关键词或修改的文件名…"
+            placeholder={t("searchTurnsPlaceholder")}
             placeholderTextColor={colors.foregroundMuted}
             style={{
               color: colors.foreground,
@@ -636,14 +740,14 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
                         }}
                       >
                         #{turn.turnIndex}
-                        {turn.turnIndex === totalTurns ? " (最新)" : ""}
+                        {turn.turnIndex === totalTurns ? t("turnLatestSuffix") : ""}
                       </Text>
                       <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
-                        {turn.toolCount > 0 ? `${turn.toolCount} 工具 · ` : ""}
+                        {turn.toolCount > 0 ? t("turnToolsCount", { count: turn.toolCount }) : ""}
                         {turn.modifiedFiles.length > 0
-                          ? `改 ${turn.modifiedFiles.length} 文件 · `
+                          ? t("turnFilesCount", { count: turn.modifiedFiles.length })
                           : ""}
-                        ~{formatChars(turn.charCount)} 字符
+                        {t("turnCharsCount", { chars: formatChars(turn.charCount) })}
                       </Text>
                     </View>
                     <Text
@@ -657,7 +761,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
                         style={{ color: colors.foregroundMuted, fontSize: 11 }}
                         numberOfLines={1}
                       >
-                        文件：{turn.modifiedFiles.join(", ")}
+                        {t("turnFilesLabel", { files: turn.modifiedFiles.join(", ") })}
                       </Text>
                     )}
                   </Pressable>
@@ -672,7 +776,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
                     textAlign: "center",
                   }}
                 >
-                  没有匹配的轮次
+                  {t("noMatchingTurns")}
                 </Text>
               )}
             </ScrollView>
@@ -685,7 +789,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Icon name="Sparkles" size={16} color={colors.foreground} />
           <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "600" }}>
-            2. 选择目标 Agent / 模型
+            {t("sectionTargetTitle")}
           </Text>
         </View>
 
@@ -695,7 +799,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
             onPress={() => setTargetKind("same")}
             style={chipStyle(targetKind === "same")}
           >
-            <Text style={chipTextStyle(targetKind === "same")}>沿用当前模型</Text>
+            <Text style={chipTextStyle(targetKind === "same")}>{t("targetSameModel")}</Text>
           </Pressable>
           {data.profiles.length > 0 && (
             <Pressable
@@ -704,7 +808,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
               style={chipStyle(targetKind === "profile")}
             >
               <Text style={chipTextStyle(targetKind === "profile")}>
-                Profile ({data.profiles.length})
+                {t("targetProfileCount", { count: data.profiles.length })}
               </Text>
             </Pressable>
           )}
@@ -714,14 +818,16 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
               onPress={() => setTargetKind("provider")}
               style={chipStyle(targetKind === "provider")}
             >
-              <Text style={chipTextStyle(targetKind === "provider")}>自定义 Provider / 模型</Text>
+              <Text style={chipTextStyle(targetKind === "provider")}>
+                {t("targetCustomProvider")}
+              </Text>
             </Pressable>
           )}
         </View>
 
         {targetKind === "same" && (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-            将使用 {data.model ? `${data.provider}/${data.model}` : data.provider} 启动全新会话。
+            {t("targetSameHint", { provider: sourceProviderDisplay })}
           </Text>
         )}
 
@@ -799,13 +905,13 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
             {activeProviderObj && activeProviderObj.models.length > 0 && (
               <View style={{ gap: 6 }}>
                 <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-                  模型（{activeProviderObj.models.length}）
+                  {t("modelsHeader", { count: activeProviderObj.models.length })}
                 </Text>
                 {activeProviderObj.models.length > 16 && (
                   <TextInput
                     value={modelQuery}
                     onChangeText={setModelQuery}
-                    placeholder="过滤模型名称或 ID…"
+                    placeholder={t("filterModelsPlaceholder")}
                     placeholderTextColor={colors.foregroundMuted}
                     style={{
                       color: colors.foreground,
@@ -853,7 +959,9 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
 
             {activeProviderObj && activeProviderObj.modes.length > 0 && (
               <View style={{ gap: 6 }}>
-                <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>权限 / 模式</Text>
+                <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                  {t("modesHeader")}
+                </Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                   {activeProviderObj.modes.map((mode) => {
                     const active = selectedModeId === mode.id;
@@ -894,21 +1002,21 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Icon name="FolderGit2" size={16} color={colors.foreground} />
           <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "600" }}>
-            3. 工作区隔离与交接行为
+            {t("sectionWorkspaceTitle")}
           </Text>
         </View>
 
         <View style={{ gap: 6 }}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>工作区位置</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+            {t("workspaceLocationLabel")}
+          </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Pressable
               accessibilityRole="button"
               onPress={() => setWorkspaceMode("same")}
               style={chipStyle(workspaceMode === "same")}
             >
-              <Text style={chipTextStyle(workspaceMode === "same")}>
-                当前 Workspace 开新 Tab
-              </Text>
+              <Text style={chipTextStyle(workspaceMode === "same")}>{t("workspaceSame")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -916,7 +1024,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
               style={chipStyle(workspaceMode === "worktree")}
             >
               <Text style={chipTextStyle(workspaceMode === "worktree")}>
-                新建 Git Worktree（隔离代码）
+                {t("workspaceWorktree")}
               </Text>
             </Pressable>
           </View>
@@ -927,7 +1035,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
             <TextInput
               value={worktreeBranchName}
               onChangeText={setWorktreeBranchName}
-              placeholder="新分支名（留空自动生成 rfork/...）"
+              placeholder={t("worktreeBranchPlaceholder")}
               placeholderTextColor={colors.foregroundMuted}
               style={{
                 color: colors.foreground,
@@ -943,7 +1051,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
             <TextInput
               value={worktreeBaseBranch}
               onChangeText={setWorktreeBaseBranch}
-              placeholder="Base 分支/Ref（可选，如 main 或 origin/main）"
+              placeholder={t("worktreeBasePlaceholder")}
               placeholderTextColor={colors.foregroundMuted}
               style={{
                 color: colors.foreground,
@@ -960,7 +1068,9 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
         )}
 
         <View style={{ gap: 6, paddingTop: 4 }}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>上下文传递模式（对齐 Orca）</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+            {t("contextModeLabel")}
+          </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Pressable
               accessibilityRole="button"
@@ -968,7 +1078,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
               style={chipStyle(contextMode === "focused")}
             >
               <Text style={chipTextStyle(contextMode === "focused")}>
-                纯引用（Orca Focused）
+                {t("contextModeFocused")}
               </Text>
             </Pressable>
             <Pressable
@@ -977,7 +1087,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
               style={chipStyle(contextMode === "recent")}
             >
               <Text style={chipTextStyle(contextMode === "recent")}>
-                附带最新 1 轮全文
+                {t("contextModeRecent")}
               </Text>
             </Pressable>
             <Pressable
@@ -985,51 +1095,56 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
               onPress={() => setContextMode("full")}
               style={chipStyle(contextMode === "full")}
             >
-              <Text style={chipTextStyle(contextMode === "full")}>
-                先通读外部记忆（Orca Full）
-              </Text>
+              <Text style={chipTextStyle(contextMode === "full")}>{t("contextModeFull")}</Text>
             </Pressable>
           </View>
           <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
             {contextMode === "focused"
-              ? "最轻量：仅注入短状态提示与外部记忆工具引用，绝不贴整段长历史。"
+              ? t("contextModeFocusedHint")
               : contextMode === "recent"
-                ? "在外部记忆工具之外，额外把截断点这 1 轮全文内联到首条 Prompt。"
-                : "不贴大段历史，但要求新 Agent 在动手前先用外部记忆工具通读父会话。"}
+                ? t("contextModeRecentHint")
+                : t("contextModeFullHint")}
           </Text>
         </View>
 
         <View style={{ gap: 6, paddingTop: 4 }}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>新会话启动后</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{t("intentLabel")}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Pressable
               accessibilityRole="button"
               onPress={() => setIntent("continue")}
               style={chipStyle(intent === "continue")}
             >
-              <Text style={chipTextStyle(intent === "continue")}>继续执行任务（Orca 默认）</Text>
+              <Text style={chipTextStyle(intent === "continue")}>{t("intentContinue")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               onPress={() => setIntent("standby")}
               style={chipStyle(intent === "standby")}
             >
-              <Text style={chipTextStyle(intent === "standby")}>仅载入上下文待命</Text>
+              <Text style={chipTextStyle(intent === "standby")}>{t("intentStandby")}</Text>
             </Pressable>
           </View>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
+            {intent === "standby" ? t("intentStandbyHint") : t("intentContinueHint")}
+          </Text>
         </View>
       </View>
 
       {/* Section 4: Optional Instruction & Title */}
       <View style={cardStyle}>
         <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "600" }}>
-          4. 本次分叉指令（可选）
+          {t("sectionInstructionTitle")}
         </Text>
         <TextInput
           value={instruction}
           onChangeText={setInstruction}
           multiline
-          placeholder="例如：换一个更简单的实现方案；或者留空让新 Agent 自动汇报进度并接续。"
+          placeholder={
+            intent === "standby"
+              ? t("instructionPlaceholderStandby")
+              : t("instructionPlaceholder")
+          }
           placeholderTextColor={colors.foregroundMuted}
           style={{
             color: colors.foreground,
@@ -1047,7 +1162,7 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
         <TextInput
           value={customTitle}
           onChangeText={setCustomTitle}
-          placeholder="自定义新会话标题（可选）"
+          placeholder={t("customTitlePlaceholder")}
           placeholderTextColor={colors.foregroundMuted}
           style={{
             color: colors.foreground,
@@ -1082,8 +1197,8 @@ export function RefForkScreen({ theme, layout, params, navigation }: PluginScree
         <Icon name="GitFork" size={16} color={colors.accentForeground} />
         <Text style={{ color: colors.accentForeground, fontSize: 14, fontWeight: "600" }}>
           {createMutation.isPending
-            ? "正在生成外部记忆快照并启动新会话…"
-            : `从第 #${effectiveTurn} 轮创建 Reference Fork`}
+            ? t("submitCreating")
+            : t("submitButton", { turn: effectiveTurn })}
         </Text>
       </Pressable>
     </ScrollView>

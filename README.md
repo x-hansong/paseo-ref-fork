@@ -17,7 +17,7 @@ Works across different model providers, Paseo agent profiles, and workspace mode
 ## Features
 
 - **Fork from any completed turn**: Trigger from the inline per-turn Ref Fork bar, `/rfork`, or the Command Center.
-- **Orca-style lazy context handoff (`focused` by default)**:
+- **Lazy context handoff (`focused` by default)**:
   - `focused` (default): Sends only source session metadata, short status hints for the cutoff turn, ground rules, and your new fork instruction.
   - `recent`: Also inlines the latest cutoff turn verbatim within a configurable character budget.
   - `full`: Pure reference-only prompt instructing the new agent to read the parent history on demand before continuing.
@@ -26,6 +26,7 @@ Works across different model providers, Paseo agent profiles, and workspace mode
   - `search_parent_session` — Search parent history by keyword or regex across user, assistant, tool, or reasoning scopes.
   - `read_parent_session` — Read specific turns verbatim with optional tool outputs and reasoning blocks.
   - Supports multi-generation lineage traversal via `ancestorIndex` (`0` = direct parent, `1` = grandparent, ...).
+- **Silent standby mode (zero initial tokens)**: Optionally mount the handoff context directly into the new session's system prompt via `agent.open.before` without sending an initial turn — open the idle tab, review the lineage card, and type your own first message when ready (or pre-fill draft text into the composer).
 - **Cross-provider & profile switching**: Switch provider, model, session mode, or Paseo agent profile when forking.
 - **Read-only Markdown fallback**: Optionally writes `parent-transcript.md` alongside `snapshot.json` under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
 - **Top-of-timeline lineage card**: Clearly displays the source session, cutoff turn, lineage depth, and external-memory status in the new session.
@@ -56,13 +57,14 @@ paseo plugin ls
 Run `/rfork` inside any active agent composer:
 
 ```text
-/rfork [--go] [--focused|--recent|--full] [provider/model | @profile] [instruction]
+/rfork [--go] [--standby] [--focused|--recent|--full] [provider/model | @profile] [instruction]
 ```
 
 Examples:
 
 - `/rfork` — Open the Reference Fork screen with the Turn Picker.
 - `/rfork --go Fix the failing unit test` — Immediately fork from the latest turn with your instruction.
+- `/rfork --go --standby` — Create an idle standby session with parent memory mounted (zero initial turn).
 - `/rfork --go codex/gpt-5.4 Review the recent refactor` — Immediately fork into another provider/model.
 - `/rfork --go @reviewer Audit the diff since main` — Fork using a configured Paseo profile.
 - `/rfork --recent Continue from the last step` — Open with `recent` context mode preselected.
@@ -76,6 +78,7 @@ Examples:
 
 Configure defaults under **Settings > Plugins > Reference Fork**:
 
+- UI language (`Auto` following Paseo, `English`, or `简体中文`), also switchable directly on the Reference Fork screen
 - Show per-turn Ref Fork trigger bar
 - Default workspace mode (`same` or `worktree`)
 - Default launch intent (`continue` or `standby`)

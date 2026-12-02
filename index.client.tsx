@@ -7,7 +7,8 @@ import {
   lineageCardDataSchema,
   turnBarDataSchema,
 } from "./shared/contracts";
-import { RefForkScreen } from "./client/fork-screen";
+import { createRefForkScreen } from "./client/fork-screen";
+import { refForkMessages } from "./client/i18n";
 import { RefForkSettingsScreen } from "./client/settings";
 import {
   ForkLineageCardRow,
@@ -17,6 +18,7 @@ import {
 function parseSlashArgs(raw: string): {
   instant: boolean;
   contextMode: "focused" | "recent" | "full" | "";
+  intent: "continue" | "standby" | "";
   providerHint: string;
   profileHint: string;
   instruction: string;
@@ -24,14 +26,18 @@ function parseSlashArgs(raw: string): {
   let rest = raw.trim();
   let instant = false;
   let contextMode: "focused" | "recent" | "full" | "" = "";
+  let intent: "continue" | "standby" | "" = "";
 
-  // Consume leading flags in any order: --go, --focused, --recent, --full.
+  // Consume leading flags in any order: --go, --standby, --focused, --recent, --full.
   while (rest.startsWith("--")) {
     const spaceIdx = rest.indexOf(" ");
     const flag = (spaceIdx === -1 ? rest : rest.slice(0, spaceIdx)).toLowerCase();
     const after = spaceIdx === -1 ? "" : rest.slice(spaceIdx + 1).trim();
     if (flag === "--go") {
       instant = true;
+      rest = after;
+    } else if (flag === "--standby") {
+      intent = "standby";
       rest = after;
     } else if (flag === "--focused") {
       contextMode = "focused";
@@ -48,7 +54,7 @@ function parseSlashArgs(raw: string): {
   }
 
   if (!rest) {
-    return { instant, contextMode, providerHint: "", profileHint: "", instruction: "" };
+    return { instant, contextMode, intent, providerHint: "", profileHint: "", instruction: "" };
   }
 
   const spaceIdx = rest.indexOf(" ");
@@ -59,6 +65,7 @@ function parseSlashArgs(raw: string): {
     return {
       instant,
       contextMode,
+      intent,
       providerHint: "",
       profileHint: firstToken.slice(1),
       instruction: trailing,
@@ -69,30 +76,61 @@ function parseSlashArgs(raw: string): {
     return {
       instant,
       contextMode,
+      intent,
       providerHint: firstToken,
       profileHint: "",
       instruction: trailing,
     };
   }
 
-  return { instant, contextMode, providerHint: "", profileHint: "", instruction: rest };
+  return { instant, contextMode, intent, providerHint: "", profileHint: "", instruction: rest };
 }
 
 export default function contribute(client: PluginClientContext) {
   const cleanups: Array<() => void> = [];
+  const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  const prepareStandbyComposer = (agentId: string, draftText?: string) => {
+    let attempts = 0;
+    const maxAttempts = 15;
+
+    const tryAttach = () => {
+      const target = client.composers({ agentId })[0];
+      if (target) {
+        if (draftText) {
+          target.setPrompt(draftText);
+        }
+        void target.focus().catch(() => {});
+        return;
+      }
+      attempts += 1;
+      if (attempts >= maxAttempts) return;
+      const timer = setTimeout(() => {
+        pendingTimers.delete(timer);
+        tryAttach();
+      }, 120);
+      pendingTimers.add(timer);
+    };
+
+    const initialTimer = setTimeout(() => {
+      pendingTimers.delete(initialTimer);
+      tryAttach();
+    }, 80);
+    pendingTimers.add(initialTimer);
+  };
 
   cleanups.push(
     client.addScreen({
       id: "ref-fork",
-      title: "Reference Fork",
-      Component: RefForkScreen,
+      title: refForkMessages.message("pluginTitle"),
+      Component: createRefForkScreen(prepareStandbyComposer),
     }),
   );
 
   cleanups.push(
     client.addSettingsScreen({
       id: "ref-fork-settings",
-      title: "Reference Fork",
+      title: refForkMessages.message("pluginTitle"),
       icon: "GitFork",
       Component: RefForkSettingsScreen,
     }),
@@ -119,7 +157,7 @@ export default function contribute(client: PluginClientContext) {
   cleanups.push(
     client.addCommandCenterItem({
       id: "ref-fork-agent",
-      title: "Reference Fork",
+      title: refForkMessages.message("pluginTitle"),
       icon: "GitFork",
       keywords: ["fork", "rfork", "handoff", "branch", "分叉", "转交"],
       context: "agent",
@@ -138,8 +176,9 @@ export default function contribute(client: PluginClientContext) {
   cleanups.push(
     client.addSlashCommand({
       name: "rfork",
-      description: "Reference Fork current session (Orca-style lazy external memory + cross-model)",
-      argumentHint: "[--go] [--focused|--recent|--full] [provider/model | @profile] [instruction]",
+      description: refForkMessages.message("slashDescription"),
+      argumentHint:
+        "[--go] [--standby] [--focused|--recent|--full] [provider/model | @profile] [instruction]",
       context: "agent",
       onSubmit({ args, agent, workspace, openScreen }) {
         const parsed = parseSlashArgs(args);
@@ -150,6 +189,7 @@ export default function contribute(client: PluginClientContext) {
             workspaceId: workspace.id,
             ...(parsed.instant ? { autoRun: "1" } : {}),
             ...(parsed.contextMode ? { contextMode: parsed.contextMode } : {}),
+            ...(parsed.intent ? { intent: parsed.intent } : {}),
             ...(parsed.providerHint ? { providerHint: parsed.providerHint } : {}),
             ...(parsed.profileHint ? { profileHint: parsed.profileHint } : {}),
             ...(parsed.instruction ? { instruction: parsed.instruction } : {}),
@@ -160,6 +200,10 @@ export default function contribute(client: PluginClientContext) {
   );
 
   return () => {
+    for (const timer of pendingTimers) {
+      clearTimeout(timer);
+    }
+    pendingTimers.clear();
     for (const remove of cleanups) {
       remove();
     }

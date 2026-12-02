@@ -12,6 +12,7 @@ import {
   handleReadSnapshotPreview,
 } from "./server/fork";
 import { buildSystemPromptReminder } from "./server/prompt";
+import { loadStandbyContext } from "./server/storage";
 import { PARENT_MEMORY_TOOLS, parseLineage } from "./server/tools";
 import { PerTurnForkBarPublisher } from "./server/turn-bar";
 
@@ -33,10 +34,14 @@ export default function contribute(server: PluginServerContext) {
     const hasLabel = request.labels[REF_FORK_LABEL_KEY] === "true";
     if (!lineage && !hasLabel) return;
 
-    const reminder = buildSystemPromptReminder(lineage?.ancestors.length ?? 1);
+    const standbyContext = lineage?.standbyContextPath
+      ? await loadStandbyContext(lineage.standbyContextPath)
+      : null;
+    const systemInjection =
+      standbyContext ?? buildSystemPromptReminder(lineage?.ancestors.length ?? 1);
     return {
       ...request,
-      appendSystemPrompt: [...(request.appendSystemPrompt ?? []), reminder],
+      appendSystemPrompt: [...(request.appendSystemPrompt ?? []), systemInjection],
       tools: [...request.tools, ...PARENT_MEMORY_TOOLS],
     };
   });

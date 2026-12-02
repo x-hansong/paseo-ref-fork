@@ -14,8 +14,9 @@ When you start a Reference Fork, the plugin captures the source session's timeli
 - Three read-only external-memory tools attached only to Reference Forked agents via `agent.open.before`: `list_parent_turns`, `search_parent_session`, and `read_parent_session`. Multi-generation forks can traverse ancestor snapshots via `ancestorIndex`.
 - An optional cleaned Markdown transcript file (`parent-transcript.md`) as a read-only fallback for runtimes where plugin tools are unavailable.
 - A lineage card at the top of the new agent's timeline linking back to the source session and cutoff turn.
+- Optional silent standby mode: skips sending an initial turn and instead injects the handoff reference via `agent.open.before`, leaving the new session idle with zero initial token usage until you send your first message.
 
-You can trigger a Reference Fork from any completed turn using the inline per-turn Ref Fork row, through the `/rfork` slash command (with optional `--go`, `--focused`, `--recent`, `--full`, `provider/model`, or `@profile` arguments), or from the Command Center.
+You can trigger a Reference Fork from any completed turn using the inline per-turn Ref Fork row, through the `/rfork` slash command (with optional `--go`, `--standby`, `--focused`, `--recent`, `--full`, `provider/model`, or `@profile` arguments), or from the Command Center.
 
 ## Setup
 
@@ -23,6 +24,7 @@ Requires Paseo 0.18.2 or later with plugins enabled on the target daemon. No ext
 
 Configurable host settings under Settings > Plugins > Reference Fork include:
 
+- Interface language (follow Paseo's app language, English, or Simplified Chinese).
 - Whether to append an inline Ref Fork trigger row after each completed turn.
 - Default workspace mode (`same` workspace or new `worktree`).
 - Default launch intent (`continue` immediately or `standby` ready).

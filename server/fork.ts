@@ -22,11 +22,12 @@ import {
   type RefForkSettings,
   type refForkSettingsSchema,
 } from "../shared/settings";
-import { buildHandoffPrompt } from "./prompt";
+import { buildHandoffPrompt, buildStandbySystemContext } from "./prompt";
 import {
   loadSnapshotById,
   resolveTranscriptPathIfExists,
   saveSnapshot,
+  saveStandbyContext,
 } from "./storage";
 import {
   fetchAllTimelineEntries,
@@ -290,20 +291,37 @@ export async function handleCreateRefFork(
     targetCwd = workspace.directory ?? sourceAgent.cwd;
   }
 
-  // 5. Build Reference Fork initial prompt.
-  const prompt = buildHandoffPrompt({
-    snapshot,
-    targetCwd,
-    transcriptPath,
-    contextMode,
-    tailCharBudget: settings.tailCharBudget,
-    intent,
-    instruction: input.instruction,
-    ancestorCount: lineage.ancestors.length,
-  });
+  // 5. Prepare handoff context:
+  //    - standby: persist system-prompt handoff context for `agent.open.before` and do NOT send an initial turn.
+  //    - continue: build the initial user prompt to send after appending the lineage card.
+  const isStandby = intent === "standby";
+  let initialPrompt: string | null = null;
+
+  if (isStandby) {
+    const standbyContext = buildStandbySystemContext({
+      snapshot,
+      targetCwd,
+      transcriptPath,
+      contextMode,
+      tailCharBudget: settings.tailCharBudget,
+      ancestorCount: lineage.ancestors.length,
+    });
+    lineage.standbyContextPath = await saveStandbyContext(forkId, standbyContext);
+  } else {
+    initialPrompt = buildHandoffPrompt({
+      snapshot,
+      targetCwd,
+      transcriptPath,
+      contextMode,
+      tailCharBudget: settings.tailCharBudget,
+      intent,
+      instruction: input.instruction,
+      ancestorCount: lineage.ancestors.length,
+    });
+  }
 
   // 6. Create the independent forked agent first (no `parent` so it stays a peer tab),
-  //    append the lineage card at the very top of its timeline, then send the handoff prompt.
+  //    append the lineage card at the very top of its timeline, then optionally kick off turn #1.
   const agentConfig = {
     provider: targetProvider,
     ...(targetModeId ? { modeId: targetModeId } : {}),
@@ -327,7 +345,7 @@ export async function handleCreateRefFork(
     ? await paseo.workspaces.ref(targetWorkspaceId).agents.create(createCommon)
     : await paseo.agents.create({ ...createCommon, cwd: targetCwd });
 
-  // 7. Append the lineage card before the initial user prompt so it renders cleanly at the top.
+  // 7. Append the lineage card before any user message so it renders cleanly at the top.
   const cardData = lineageCardDataSchema.parse({
     forkId,
     sourceAgentId: sourceAgent.id,
@@ -339,6 +357,7 @@ export async function handleCreateRefFork(
     transcriptPath,
     forkedAt,
     ancestorCount: lineage.ancestors.length,
+    standby: isStandby,
   });
 
   try {
@@ -356,8 +375,11 @@ export async function handleCreateRefFork(
     );
   }
 
-  // 8. Kick off the first turn with the lightweight Reference Fork prompt.
-  await created.send(prompt);
+  // 8. In "continue" mode, send the lightweight Reference Fork prompt immediately.
+  //    In "standby" mode, leave the agent idle (zero initial tokens); context is injected via `agent.open.before`.
+  if (initialPrompt) {
+    await created.send(initialPrompt);
+  }
 
   return {
     forkId,
@@ -367,6 +389,7 @@ export async function handleCreateRefFork(
     cutoffTurnIndex,
     totalSourceTurns: allTurns.length,
     transcriptPath,
+    standby: isStandby,
   };
 }
 

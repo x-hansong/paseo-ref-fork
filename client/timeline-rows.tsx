@@ -18,6 +18,7 @@ import {
   type LineageCardData,
   type TurnBarData,
 } from "../shared/contracts";
+import { useRefForkI18n } from "./i18n";
 
 export function createTurnForkBarRenderer(openScreen: (input: PluginOpenScreenInput) => void) {
   return function TurnForkBarRow({
@@ -25,6 +26,7 @@ export function createTurnForkBarRenderer(openScreen: (input: PluginOpenScreenIn
     item,
     theme,
   }: PluginTimelineItemProps<TurnBarData>) {
+    const { t } = useRefForkI18n();
     const colors = theme.colors;
     const { cutoffSeq, turnId } = item.data;
 
@@ -41,7 +43,7 @@ export function createTurnForkBarRenderer(openScreen: (input: PluginOpenScreenIn
         <View style={{ flex: 1, height: 1, backgroundColor: colors.border, opacity: 0.45 }} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="从此轮创建 Reference Fork"
+          accessibilityLabel={t("turnBarAccessibilityLabel")}
           onPress={() =>
             openScreen({
               screenId: "ref-fork",
@@ -67,7 +69,7 @@ export function createTurnForkBarRenderer(openScreen: (input: PluginOpenScreenIn
         >
           <Icon name="GitFork" size={12} color={colors.foregroundMuted} />
           <Text style={{ color: colors.foregroundMuted, fontSize: 11, fontWeight: "500" }}>
-            Ref Fork
+            {t("turnBarLabel")}
           </Text>
         </Pressable>
       </View>
@@ -82,6 +84,7 @@ export function ForkLineageCardRow({
 }: PluginTimelineItemProps<LineageCardData>) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const readPreview = useRpc(readSnapshotPreviewRpc);
+  const { t } = useRefForkI18n();
   const toast = useToast();
 
   const previewQuery = useQuery({
@@ -98,6 +101,7 @@ export function ForkLineageCardRow({
     cutoffTurnIndex,
     totalSourceTurns,
     ancestorCount,
+    standby,
   } = item.data;
 
   const isPartial = cutoffTurnIndex > 0 && cutoffTurnIndex < totalSourceTurns;
@@ -124,9 +128,10 @@ export function ForkLineageCardRow({
       </View>
 
       <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-        来源 {sourceProvider} · 已挂载外部记忆 第 1–{cutoffTurnIndex} 轮
-        {isPartial ? `（截断于原会话共 ${totalSourceTurns} 轮）` : ""}
-        {ancestorCount > 1 ? ` · ${ancestorCount} 代血缘` : ""}
+        {t("lineageSummaryBase", { provider: sourceProvider, cutoff: cutoffTurnIndex })}
+        {isPartial ? t("lineageSummaryPartial", { total: totalSourceTurns }) : ""}
+        {ancestorCount > 1 ? t("lineageSummaryAncestors", { count: ancestorCount }) : ""}
+        {standby ? t("lineageSummaryStandby") : ""}
       </Text>
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 2 }}>
@@ -147,7 +152,7 @@ export function ForkLineageCardRow({
         >
           <Icon name="History" size={12} color={colors.foreground} />
           <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>
-            预览父会话目录
+            {t("previewParentOutline")}
           </Text>
         </Pressable>
 
@@ -155,8 +160,8 @@ export function ForkLineageCardRow({
           accessibilityRole="button"
           onPress={() => {
             void copyText(sourceAgentId)
-              .then(() => toast.show("已复制父会话 Agent ID", { variant: "info" }))
-              .catch(() => toast.error("复制失败"));
+              .then(() => toast.show(t("copiedParentId"), { variant: "info" }))
+              .catch(() => toast.error(t("copyFailed")));
           }}
           style={{
             flexDirection: "row",
@@ -171,12 +176,12 @@ export function ForkLineageCardRow({
           }}
         >
           <Icon name="Copy" size={12} color={colors.foregroundMuted} />
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>复制父 ID</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{t("copyParentId")}</Text>
         </Pressable>
       </View>
 
       <Modal
-        title={`父会话目录 · ${sourceTitle}`}
+        title={t("previewModalTitle", { title: sourceTitle })}
         icon={<Icon name="History" size={16} color={colors.accent} />}
         open={previewOpen}
         onOpenChange={setPreviewOpen}
@@ -186,13 +191,20 @@ export function ForkLineageCardRow({
             <Loading />
           ) : previewQuery.isError || !previewQuery.data ? (
             <Text style={{ color: colors.statusDanger, fontSize: 13 }}>
-              无法读取快照：{previewQuery.error instanceof Error ? previewQuery.error.message : "未知错误"}
+              {t("previewLoadError", {
+                error:
+                  previewQuery.error instanceof Error
+                    ? previewQuery.error.message
+                    : t("unknownError"),
+              })}
             </Text>
           ) : (
             <View style={{ gap: 8 }}>
               <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-                共索引 {previewQuery.data.turns.length} 轮（来源：{previewQuery.data.sourceProvider}）。当前
-                Agent 可按需调用 list_parent_turns / search_parent_session / read_parent_session 回查。
+                {t("previewModalIntro", {
+                  count: previewQuery.data.turns.length,
+                  provider: previewQuery.data.sourceProvider,
+                })}
               </Text>
               {previewQuery.data.turns.map((turn) => (
                 <View
@@ -217,7 +229,7 @@ export function ForkLineageCardRow({
                       Turn #{turn.turnIndex}
                     </Text>
                     <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
-                      {turn.toolCount} 工具 · ~{turn.charCount} 字符
+                      {t("previewTurnMeta", { tools: turn.toolCount, chars: turn.charCount })}
                     </Text>
                   </View>
                   <Text style={{ color: colors.foreground, fontSize: 12 }} numberOfLines={3}>
@@ -225,7 +237,7 @@ export function ForkLineageCardRow({
                   </Text>
                   {turn.modifiedFiles.length > 0 && (
                     <Text style={{ color: colors.foregroundMuted, fontSize: 11 }} numberOfLines={2}>
-                      修改文件：{turn.modifiedFiles.join(", ")}
+                      {t("previewModifiedFiles", { files: turn.modifiedFiles.join(", ") })}
                     </Text>
                   )}
                 </View>

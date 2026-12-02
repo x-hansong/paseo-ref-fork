@@ -1,0 +1,362 @@
+import { defineTranslations, useSettings, useTranslation } from "@getpaseo/plugin/client";
+import { useCallback, useMemo } from "react";
+import {
+  DEFAULT_REF_FORK_SETTINGS,
+  type RefForkLanguage,
+  refForkSettings,
+} from "../shared/settings";
+
+export const EN_MESSAGES = {
+  // Plugin registrations
+  pluginTitle: "Reference Fork",
+  slashDescription: "Reference Fork current session (lazy external memory + cross-model)",
+
+  // Empty / loading / error states
+  emptyHint:
+    "Trigger Reference Fork from any agent session via /rfork, Command Center (⌘K / Ctrl+K), or the inline Ref Fork button at the end of a turn.",
+  autoRunFailedTitle: "Quick Reference Fork failed",
+  autoRunLoading: "Creating external-memory snapshot and launching Reference Fork session…",
+  loadErrorTitle: "Unable to read source session history",
+  loadErrorFallback: "Make sure the agent still exists and the daemon is online.",
+  retry: "Retry",
+  sourceNotLoaded: "Source session data not loaded.",
+
+  // Toasts
+  createdToast: "Created Reference Fork (indexed {{cutoff}}/{{total}} turns)",
+  createdStandbyToast:
+    "Created standby Reference Fork (mounted {{cutoff}}/{{total}} turns — no message sent)",
+  copiedParentId: "Copied parent Agent ID",
+  copyFailed: "Failed to copy",
+  saveSettingsFailed: "Failed to save settings. Please try again.",
+
+  // Source header
+  sourceModelMeta: "Source: {{provider}} · {{total}} turns",
+  sourceCwdMeta: "Working directory: {{cwd}}",
+
+  // Section 1: Turn cutoff picker
+  sectionTurnsTitle: "1. Select fork turn (cutoff)",
+  orderNewestFirst: "Newest first",
+  orderOldestFirst: "Oldest 1→N",
+  midCutoffTitle: "Mid-conversation cutoff selected: Turn #{{turn}} / {{total}}",
+  midCutoffHint:
+    "Turns after #{{turn}} are excluded from external memory, but files on disk still reflect the current workspace state. The handoff prompt instructs the new agent to check git status / git diff first.",
+  latestCutoffHint:
+    "Selected: latest Turn #{{turn}} (all Turns 1–{{turn}} indexed as read-only external memory)",
+  noTurnsHint: "No completed turns yet; only workspace context will be handed off.",
+  searchTurnsPlaceholder: "Search turns by keyword or edited file…",
+  turnLatestSuffix: " (latest)",
+  turnToolsCount: "{{count}} tools · ",
+  turnFilesCount: "{{count}} files · ",
+  turnCharsCount: "~{{chars}} chars",
+  turnFilesLabel: "Files: {{files}}",
+  noMatchingTurns: "No matching turns",
+
+  // Section 2: Target agent / model picker
+  sectionTargetTitle: "2. Target agent / model",
+  targetSameModel: "Keep current model",
+  targetProfileCount: "Profile ({{count}})",
+  targetCustomProvider: "Custom Provider / Model",
+  targetSameHint: "Launch a fresh session using {{provider}}.",
+  modelsHeader: "Models ({{count}})",
+  filterModelsPlaceholder: "Filter model name or ID…",
+  modesHeader: "Permissions / Mode",
+
+  // Section 3: Workspace & context mode
+  sectionWorkspaceTitle: "3. Workspace & handoff behavior",
+  workspaceLocationLabel: "Workspace",
+  workspaceSame: "New tab in current Workspace",
+  workspaceWorktree: "New Git Worktree (isolated code)",
+  worktreeBranchPlaceholder: "New branch name (blank auto-generates rfork/…)",
+  worktreeBasePlaceholder: "Base branch/ref (optional, e.g. main or origin/main)",
+  contextModeLabel: "Context handoff mode",
+  contextModeFocused: "Reference only (Focused)",
+  contextModeRecent: "Include latest turn (Recent)",
+  contextModeFull: "Review full memory first (Full)",
+  contextModeFocusedHint:
+    "Lightest: injects only short status hints and external-memory tool references without pasting long transcripts.",
+  contextModeRecentHint:
+    "In addition to external-memory tools, inlines the full text of the cutoff turn into the first prompt.",
+  contextModeFullHint:
+    "Keeps the first prompt compact while instructing the new agent to read the parent history via external-memory tools before acting.",
+  intentLabel: "After launching the new session",
+  intentContinue: "Send immediately (Default)",
+  intentStandby: "Silent standby (No initial message)",
+  intentContinueHint:
+    "Immediately starts Turn #1 with the handoff reference and your fork instruction.",
+  intentStandbyHint:
+    "Zero initial tokens: mounts parent context into the system prompt and opens an idle tab ready for your first message.",
+
+  // Section 4: Instruction & title
+  sectionInstructionTitle: "4. Fork instruction (optional)",
+  instructionPlaceholder:
+    "e.g. Try a simpler approach; or leave blank to let the new agent summarize status and continue.",
+  instructionPlaceholderStandby:
+    "Optional: pre-fill text into the new session's composer without sending automatically.",
+  customTitlePlaceholder: "Custom session title (optional)",
+  submitCreating: "Generating snapshot and starting new session…",
+  submitButton: "Create Reference Fork from Turn #{{turn}}",
+
+  // Timeline rows
+  turnBarAccessibilityLabel: "Create Reference Fork from this turn",
+  turnBarLabel: "Ref Fork",
+  lineageSummaryBase: "From {{provider}} · External memory mounted: Turns 1–{{cutoff}}",
+  lineageSummaryPartial: " (cut off from {{total}} turns)",
+  lineageSummaryAncestors: " · {{count}} generations",
+  lineageSummaryStandby: " · Silent standby (ready for your message)",
+  previewParentOutline: "Preview parent outline",
+  copyParentId: "Copy parent ID",
+  previewModalTitle: "Parent Outline · {{title}}",
+  previewLoadError: "Unable to read snapshot: {{error}}",
+  unknownError: "Unknown error",
+  previewModalIntro:
+    "Indexed {{count}} turns (from {{provider}}). The agent can call list_parent_turns / search_parent_session / read_parent_session on demand.",
+  previewTurnMeta: "{{tools}} tools · ~{{chars}} chars",
+  previewModifiedFiles: "Modified files: {{files}}",
+
+  // Settings screen
+  settingsLoadError: "Failed to load settings: {{error}}",
+  settingsSectionLanguage: "Language",
+  settingsLanguageLabel: "Interface language",
+  settingsLanguageHint: "Follow Paseo's app language automatically, or pin to English or Simplified Chinese.",
+  settingsLanguageAuto: "Auto (Follow Paseo)",
+  settingsLanguageEn: "English",
+  settingsLanguageZh: "简体中文",
+  settingsSectionTrigger: "Triggers & timeline",
+  settingsShowTurnBarLabel: "Show Ref Fork button after each turn",
+  settingsShowTurnBarHint:
+    "Appends a subtle Ref Fork trigger row at the end of every completed turn so you can fork from any point.",
+  settingsSectionBehavior: "Default fork behavior",
+  settingsWorkspaceLabel: "Default workspace mode",
+  settingsWorkspaceHint:
+    "Opening a new tab in the same workspace is great for handoffs; a new Git Worktree isolates parallel code edits.",
+  settingsWorkspaceSame: "New tab in current Workspace",
+  settingsWorkspaceWorktree: "New Git Worktree",
+  settingsIntentLabel: "Default session intent",
+  settingsIntentHint:
+    "Choose whether to send an initial handoff turn immediately or open an idle standby session with context mounted in the system prompt.",
+  settingsIntentContinue: "Send immediately (Default)",
+  settingsIntentStandby: "Silent standby (No initial message)",
+  settingsSectionContext: "Context & external memory",
+  settingsContextModeLabel: "Default context mode",
+  settingsContextModeHint:
+    "Focused mode sends only short status hints instead of pasting full chat history; the new agent reads parent turns on demand.",
+  settingsContextFocused: "Reference only · short status hints (Focused, recommended)",
+  settingsContextRecent: "Include latest turn verbatim (Recent)",
+  settingsContextFull: "Instruct full memory review first (Full)",
+  settingsTailBudgetLabel: "Latest turn inline budget (Recent mode only)",
+  settingsTailBudgetHint:
+    "Only applies in Recent mode; keeps the tail when content exceeds the budget.",
+  settingsBudget4k: "4,000 chars (compact)",
+  settingsBudget8k: "8,000 chars (recommended)",
+  settingsBudget16k: "16,000 chars",
+  settingsBudget36k: "36,000 chars (max)",
+  settingsExportTranscriptLabel: "Also export read-only Markdown transcript",
+  settingsExportTranscriptHint:
+    "Writes parent-transcript.md alongside snapshot.json as a fallback for runtimes without plugin tools.",
+} as const;
+
+export type RefForkMessageKey = keyof typeof EN_MESSAGES;
+
+export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
+  // Plugin registrations
+  pluginTitle: "引用分叉 (Reference Fork)",
+  slashDescription: "从当前会话创建引用分叉（按需外挂记忆 + 跨模型切换）",
+
+  // Empty / loading / error states
+  emptyHint:
+    "请在任意 Agent 会话中通过 /rfork、命令面板 (⌘K / Ctrl+K) 或每轮末尾的 Ref Fork 按钮触发。",
+  autoRunFailedTitle: "快速创建 Reference Fork 失败",
+  autoRunLoading: "正在生成外部记忆快照并启动 Reference Fork 会话…",
+  loadErrorTitle: "无法读取源会话历史",
+  loadErrorFallback: "请确认该 Agent 仍然存在且 Daemon 在线。",
+  retry: "重试",
+  sourceNotLoaded: "源会话数据尚未加载。",
+
+  // Toasts
+  createdToast: "已创建 Reference Fork（索引 {{cutoff}}/{{total}} 轮）",
+  createdStandbyToast: "已创建静默待命 Reference Fork（已挂载 {{cutoff}}/{{total}} 轮记忆，未发送首条消息）",
+  copiedParentId: "已复制父会话 Agent ID",
+  copyFailed: "复制失败",
+  saveSettingsFailed: "保存设置失败，请重试",
+
+  // Source header
+  sourceModelMeta: "来源模型：{{provider}} · 共 {{total}} 轮",
+  sourceCwdMeta: "工作目录：{{cwd}}",
+
+  // Section 1: Turn cutoff picker
+  sectionTurnsTitle: "1. 选择分叉轮次（截断点）",
+  orderNewestFirst: "最新在前",
+  orderOldestFirst: "正序 1→N",
+  midCutoffTitle: "已选择中间轮次截断：第 #{{turn}} / {{total}} 轮",
+  midCutoffHint:
+    "第 #{{turn}} 轮之后的对话会被隔离出外部记忆；但工作区文件仍反映当前磁盘状态，交接 Prompt 会自动提醒新 Agent 先核对 git status / git diff。",
+  latestCutoffHint:
+    "当前选中：最新第 #{{turn}} 轮（索引全部 1–{{turn}} 轮为只读外部记忆）",
+  noTurnsHint: "当前会话尚无已完成轮次，将仅传递工作区上下文。",
+  searchTurnsPlaceholder: "搜索轮次关键词或修改的文件名…",
+  turnLatestSuffix: " (最新)",
+  turnToolsCount: "{{count}} 工具 · ",
+  turnFilesCount: "改 {{count}} 文件 · ",
+  turnCharsCount: "~{{chars}} 字符",
+  turnFilesLabel: "文件：{{files}}",
+  noMatchingTurns: "没有匹配的轮次",
+
+  // Section 2: Target agent / model picker
+  sectionTargetTitle: "2. 选择目标 Agent / 模型",
+  targetSameModel: "沿用当前模型",
+  targetProfileCount: "Profile ({{count}})",
+  targetCustomProvider: "自定义 Provider / 模型",
+  targetSameHint: "将使用 {{provider}} 启动全新会话。",
+  modelsHeader: "模型（{{count}}）",
+  filterModelsPlaceholder: "过滤模型名称或 ID…",
+  modesHeader: "权限 / 模式",
+
+  // Section 3: Workspace & context mode
+  sectionWorkspaceTitle: "3. 工作区隔离与交接行为",
+  workspaceLocationLabel: "工作区位置",
+  workspaceSame: "当前 Workspace 开新 Tab",
+  workspaceWorktree: "新建 Git Worktree（隔离代码）",
+  worktreeBranchPlaceholder: "新分支名（留空自动生成 rfork/…）",
+  worktreeBasePlaceholder: "Base 分支/Ref（可选，如 main 或 origin/main）",
+  contextModeLabel: "上下文传递模式",
+  contextModeFocused: "纯引用（Focused）",
+  contextModeRecent: "附带最新 1 轮全文（Recent）",
+  contextModeFull: "先通读外部记忆（Full）",
+  contextModeFocusedHint:
+    "最轻量：仅注入短状态提示与外部记忆工具引用，绝不贴整段长历史。",
+  contextModeRecentHint:
+    "在外部记忆工具之外，额外把截断点这 1 轮全文内联到首条 Prompt。",
+  contextModeFullHint:
+    "不贴大段历史，但要求新 Agent 在动手前先用外部记忆工具通读父会话。",
+  intentLabel: "新会话启动后",
+  intentContinue: "立即发送并继续（默认）",
+  intentStandby: "静默待命（不自动发送）",
+  intentContinueHint: "创建后立即发出交接提示词与分叉指令，开始第 1 轮对话。",
+  intentStandbyHint:
+    "零首轮消耗：通过系统提示词挂载父会话背景与外挂记忆工具，保持空闲等待你亲自输入第一句话。",
+
+  // Section 4: Instruction & title
+  sectionInstructionTitle: "4. 本次分叉指令（可选）",
+  instructionPlaceholder:
+    "例如：换一个更简单的实现方案；或者留空让新 Agent 自动汇报进度并接续。",
+  instructionPlaceholderStandby:
+    "可选：仅预填到新会话的输入框中，不会自动发送（留空则直接聚焦输入框等你输入）。",
+  customTitlePlaceholder: "自定义新会话标题（可选）",
+  submitCreating: "正在生成外部记忆快照并启动新会话…",
+  submitButton: "从第 #{{turn}} 轮创建 Reference Fork",
+
+  // Timeline rows
+  turnBarAccessibilityLabel: "从此轮创建 Reference Fork",
+  turnBarLabel: "Ref Fork",
+  lineageSummaryBase: "来源 {{provider}} · 已挂载外部记忆 第 1–{{cutoff}} 轮",
+  lineageSummaryPartial: "（截断于原会话共 {{total}} 轮）",
+  lineageSummaryAncestors: " · {{count}} 代血缘",
+  lineageSummaryStandby: " · 静默待命中（可直接输入）",
+  previewParentOutline: "预览父会话目录",
+  copyParentId: "复制父 ID",
+  previewModalTitle: "父会话目录 · {{title}}",
+  previewLoadError: "无法读取快照：{{error}}",
+  unknownError: "未知错误",
+  previewModalIntro:
+    "共索引 {{count}} 轮（来源：{{provider}}）。当前 Agent 可按需调用 list_parent_turns / search_parent_session / read_parent_session 回查。",
+  previewTurnMeta: "{{tools}} 工具 · ~{{chars}} 字符",
+  previewModifiedFiles: "修改文件：{{files}}",
+
+  // Settings screen
+  settingsLoadError: "设置读取失败：{{error}}",
+  settingsSectionLanguage: "界面语言",
+  settingsLanguageLabel: "显示语言",
+  settingsLanguageHint: "默认自动跟随 Paseo 客户端语言，也可手动切换为 English 或简体中文。",
+  settingsLanguageAuto: "自动（跟随 Paseo）",
+  settingsLanguageEn: "English",
+  settingsLanguageZh: "简体中文",
+  settingsSectionTrigger: "触发与时间线交互",
+  settingsShowTurnBarLabel: "每轮末尾显示 Ref Fork 触发条",
+  settingsShowTurnBarHint:
+    "每当一轮对话完成时，在末尾附带一个低调的 Ref Fork 按钮，便于从任意一轮直接分叉。",
+  settingsSectionBehavior: "分叉默认行为",
+  settingsWorkspaceLabel: "默认工作区模式",
+  settingsWorkspaceHint:
+    "同 Workspace 开新 Tab 适合接力；新建 Git Worktree 适合并行探索改代码。",
+  settingsWorkspaceSame: "当前 Workspace 新开 Tab",
+  settingsWorkspaceWorktree: "新建 Git Worktree",
+  settingsIntentLabel: "默认新会话意图",
+  settingsIntentHint:
+    "选择创建后立即发起首轮交接对话，还是通过系统上下文静默挂载记忆并保持待命（不消耗首轮 token）。",
+  settingsIntentContinue: "立即发送并继续（默认）",
+  settingsIntentStandby: "静默待命（不自动发送）",
+  settingsSectionContext: "上下文与外部记忆模式",
+  settingsContextModeLabel: "默认上下文模式",
+  settingsContextModeHint:
+    "Focused 模式仅注入短状态提示，不贴大段聊天记录，由新 Agent 按需调用外部记忆工具回查。",
+  settingsContextFocused: "纯引用 · 短状态提示（Focused，推荐）",
+  settingsContextRecent: "附带最新 1 轮全文（Recent）",
+  settingsContextFull: "要求先通读外部记忆（Full）",
+  settingsTailBudgetLabel: "最新轮次内联预算（仅 Recent 模式）",
+  settingsTailBudgetHint:
+    "仅在 Recent 模式下生效，超出预算时优先保留尾部内容。",
+  settingsBudget4k: "4,000 字符（紧凑）",
+  settingsBudget8k: "8,000 字符（推荐）",
+  settingsBudget16k: "16,000 字符",
+  settingsBudget36k: "36,000 字符（上限）",
+  settingsExportTranscriptLabel: "同时导出只读 Markdown 转录副本",
+  settingsExportTranscriptHint:
+    "在快照目录额外保存 parent-transcript.md，供不支持插件工具的 Provider 兜底按需读取。",
+};
+
+export const refForkMessages = defineTranslations({
+  resources: {
+    en: EN_MESSAGES,
+    "zh-CN": ZH_CN_MESSAGES,
+  },
+});
+
+export type ResolvedLocale = "en" | "zh-CN";
+
+function resolveLocale(setting: RefForkLanguage, appLocale: string): ResolvedLocale {
+  if (setting === "en") return "en";
+  if (setting === "zh-CN") return "zh-CN";
+  return appLocale.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+}
+
+function interpolate(
+  template: string,
+  vars?: Record<string, string | number>,
+): string {
+  if (!vars) return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
+    vars[key] !== undefined ? String(vars[key]) : `{{${key}}}`,
+  );
+}
+
+export function useRefForkI18n() {
+  const { locale: appLocale } = useTranslation(refForkMessages);
+  const settingsState = useSettings(refForkSettings);
+  const settingLanguage: RefForkLanguage =
+    settingsState.status === "ready"
+      ? settingsState.values.language
+      : DEFAULT_REF_FORK_SETTINGS.language;
+
+  const lang = useMemo(
+    () => resolveLocale(settingLanguage, appLocale),
+    [settingLanguage, appLocale],
+  );
+
+  const dict = lang === "zh-CN" ? ZH_CN_MESSAGES : EN_MESSAGES;
+
+  const t = useCallback(
+    (key: RefForkMessageKey, vars?: Record<string, string | number>) =>
+      interpolate(dict[key], vars),
+    [dict],
+  );
+
+  const setLanguage = useCallback(
+    async (next: RefForkLanguage): Promise<boolean> => {
+      if (settingsState.status !== "ready") return false;
+      return settingsState.save({ ...settingsState.values, language: next }, settingsState.revision);
+    },
+    [settingsState],
+  );
+
+  return { lang, settingLanguage, appLocale, t, setLanguage };
+}

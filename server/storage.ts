@@ -37,6 +37,25 @@ export async function saveSnapshot(
   return { snapshotPath, transcriptPath };
 }
 
+export async function saveStandbyContext(forkId: string, content: string): Promise<string> {
+  assertSafeForkId(forkId);
+  const dir = path.join(getSnapshotsRootDir(), forkId);
+  await mkdir(dir, { recursive: true });
+  const standbyContextPath = path.join(dir, "standby-context.md");
+  await writeFile(standbyContextPath, content, "utf8");
+  return standbyContextPath;
+}
+
+export async function loadStandbyContext(filePath: string): Promise<string | null> {
+  try {
+    const text = await readFile(filePath, "utf8");
+    const trimmed = text.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadSnapshotByPath(snapshotPath: string): Promise<StoredSnapshot | null> {
   try {
     const raw = await readFile(snapshotPath, "utf8");

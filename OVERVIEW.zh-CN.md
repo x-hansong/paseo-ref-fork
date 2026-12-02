@@ -14,8 +14,9 @@
 - 仅通过 `agent.open.before` 为引用分叉创建的 Agent 挂载三个只读外挂记忆工具：`list_parent_turns`、`search_parent_session` 和 `read_parent_session`；多代连续分叉可通过 `ancestorIndex` 逐代向上回溯祖先快照。
 - 可选导出清洗后的 Markdown 文本快照（`parent-transcript.md`），在不支持插件工具的运行时作为只读回退来源。
 - 在新会话时间线顶部展示血缘信息卡片，标明来源会话、截断轮次和外挂记忆状态。
+- 支持静默待命模式（Standby）：不自动发送首轮消息，而是通过 `agent.open.before` 将交接背景写入系统提示词，让新会话以零首轮消耗保持空闲，等你亲自输入第一条消息。
 
-你可以通过每轮末尾的内联 Ref Fork 触发条、`/rfork` 斜杠命令（支持 `--go`、`--focused`、`--recent`、`--full`、`provider/model` 或 `@profile` 参数），或 Command Center 发起引用分叉。
+你可以通过每轮末尾的内联 Ref Fork 触发条、`/rfork` 斜杠命令（支持 `--go`、`--standby`、`--focused`、`--recent`、`--full`、`provider/model` 或 `@profile` 参数），或 Command Center 发起引用分叉。
 
 ## 配置说明
 
@@ -23,6 +24,7 @@
 
 可在 Settings > Plugins > Reference Fork 中配置以下主机级选项：
 
+- 界面语言（自动跟随 Paseo 语言、English 或简体中文）。
 - 是否在每轮完成后的时间线末尾显示内联 Ref Fork 触发条。
 - 默认工作区模式（复用当前工作区 `same` 或新建 `worktree`）。
 - 默认启动意图（立即继续执行 `continue` 或待命 `standby`）。

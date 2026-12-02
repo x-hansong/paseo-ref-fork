@@ -4,7 +4,12 @@ import { z } from "zod";
 export const refForkContextModeSchema = z.enum(["focused", "recent", "full"]);
 export type RefForkContextMode = z.output<typeof refForkContextModeSchema>;
 
+export const refForkLanguageSchema = z.enum(["auto", "en", "zh-CN"]);
+export type RefForkLanguage = z.output<typeof refForkLanguageSchema>;
+
 export const refForkSettingsSchema = z.object({
+  /** UI language: auto follows Paseo's app locale, or override to English / Simplified Chinese. */
+  language: refForkLanguageSchema.catch("auto"),
   /** Append a lightweight Ref Fork trigger bar at the end of each completed turn. */
   showPerTurnBar: z.boolean().catch(true),
   /** Default workspace isolation when opening the Reference Fork screen. */
@@ -12,7 +17,7 @@ export const refForkSettingsSchema = z.object({
   /** Default behavior of the newly forked agent. */
   defaultIntent: z.enum(["continue", "standby"]).catch("continue"),
   /**
-   * Context injection mode (aligned with Orca):
+   * Context handoff mode:
    * - focused (default): metadata + short status hints only; agent pulls history via external-memory tools.
    * - recent: also inline the latest cutoff turn verbatim (bounded by tailCharBudget).
    * - full: reference-only prompt instructing the agent to read the parent history before continuing.

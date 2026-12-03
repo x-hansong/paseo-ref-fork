@@ -188,10 +188,12 @@ export function ForkLineageCardRow({
     cutoffTurnIndex,
     totalSourceTurns,
     ancestorCount,
+    memoryAccessMode,
     standby,
   } = item.data;
 
   const isPartial = cutoffTurnIndex > 0 && cutoffTurnIndex < totalSourceTurns;
+  const isFileOnly = memoryAccessMode === "file-only";
 
   return (
     <View
@@ -218,6 +220,7 @@ export function ForkLineageCardRow({
         {t("lineageSummaryBase", { provider: sourceProvider, cutoff: cutoffTurnIndex })}
         {isPartial ? t("lineageSummaryPartial", { total: totalSourceTurns }) : ""}
         {ancestorCount > 1 ? t("lineageSummaryAncestors", { count: ancestorCount }) : ""}
+        {isFileOnly ? t("lineageSummaryFileOnly") : ""}
         {standby ? t("lineageSummaryStandby") : ""}
       </Text>
 
@@ -288,7 +291,7 @@ export function ForkLineageCardRow({
           ) : (
             <View style={{ gap: 8 }}>
               <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-                {t("previewModalIntro", {
+                {t(isFileOnly ? "previewModalIntroFileOnly" : "previewModalIntro", {
                   count: previewQuery.data.turns.length,
                   provider: previewQuery.data.sourceProvider,
                 })}

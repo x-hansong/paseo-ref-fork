@@ -28,6 +28,8 @@ export const lineageCardDataSchema = z.object({
   cutoffTurnIndex: z.number().int().nonnegative(),
   totalSourceTurns: z.number().int().nonnegative(),
   transcriptPath: z.string().nullable(),
+  indexPath: z.string().nullable().optional(),
+  memoryAccessMode: z.enum(["tool", "file-only"]).optional(),
   forkedAt: z.string(),
   ancestorCount: z.number().int().positive(),
   standby: z.boolean().optional(),
@@ -45,6 +47,7 @@ export const refForkAncestorSchema = z.object({
   totalSourceTurns: z.number().int().nonnegative(),
   snapshotPath: z.string(),
   transcriptPath: z.string().nullable(),
+  indexPath: z.string().nullable().optional(),
   forkedAt: z.string(),
 });
 
@@ -54,6 +57,7 @@ export const refForkLineageSchema = z.object({
   version: z.literal(1),
   ancestors: z.array(refForkAncestorSchema).min(1),
   standbyContextPath: z.string().nullable().optional(),
+  memoryAccessMode: z.enum(["tool", "file-only"]).optional(),
 });
 
 export type RefForkLineage = z.output<typeof refForkLineageSchema>;
@@ -144,6 +148,7 @@ export const createRefForkRpc = defineRpc({
     worktreeBranchName: z.string().optional(),
     worktreeBaseBranch: z.string().optional(),
     contextMode: z.enum(["focused", "recent", "full"]).optional(),
+    memoryAccessMode: z.enum(["tool", "file-only"]).optional(),
     intent: z.enum(["continue", "standby"]).optional(),
     instruction: z.string().optional(),
     title: z.string().optional(),
@@ -156,6 +161,8 @@ export const createRefForkRpc = defineRpc({
     cutoffTurnIndex: z.number().int().nonnegative(),
     totalSourceTurns: z.number().int().nonnegative(),
     transcriptPath: z.string().nullable(),
+    indexPath: z.string().nullable().optional(),
+    memoryAccessMode: z.enum(["tool", "file-only"]).optional(),
     standby: z.boolean(),
   }),
 });
@@ -174,6 +181,7 @@ export const readSnapshotPreviewRpc = defineRpc({
     totalSourceTurns: z.number().int().nonnegative(),
     forkedAt: z.string(),
     transcriptPath: z.string().nullable(),
+    indexPath: z.string().nullable().optional(),
     turns: z.array(turnSummarySchema),
   }),
 });

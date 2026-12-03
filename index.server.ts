@@ -15,7 +15,7 @@ import {
 } from "./server/fork";
 import { buildSystemPromptReminder } from "./server/prompt";
 import { loadStandbyContext } from "./server/storage";
-import { PARENT_MEMORY_TOOLS, parseLineage } from "./server/tools";
+import { getParentMemoryTools, parseLineage } from "./server/tools";
 import { PerTurnForkBarPublisher } from "./server/turn-bar";
 
 export default function contribute(server: PluginServerContext) {
@@ -31,7 +31,7 @@ export default function contribute(server: PluginServerContext) {
     handleCopyTurnRef(input, context, settings),
   );
 
-  // 2. Dynamically attach external-memory tools & brief reminder ONLY to Reference Forked agents.
+  // 2. Dynamically attach external-memory tool (or zero tools in file-only mode) & compact reminder ONLY to Reference Forked agents.
   const removeOpenHook = server.addHook("agent.open.before", async ({ request }) => {
     if (request.purpose === "history" || request.background) return;
 
@@ -39,15 +39,29 @@ export default function contribute(server: PluginServerContext) {
     const hasLabel = request.labels[REF_FORK_LABEL_KEY] === "true";
     if (!lineage && !hasLabel) return;
 
+    const ancestorCount = lineage?.ancestors.length ?? 1;
+    const primaryAncestor = lineage?.ancestors[0];
+    const memoryAccessMode = lineage?.memoryAccessMode ?? "tool";
+
     const standbyContext = lineage?.standbyContextPath
       ? await loadStandbyContext(lineage.standbyContextPath)
       : null;
     const systemInjection =
-      standbyContext ?? buildSystemPromptReminder(lineage?.ancestors.length ?? 1);
+      standbyContext ??
+      buildSystemPromptReminder({
+        ancestorCount,
+        memoryAccessMode,
+        indexPath: primaryAncestor?.indexPath ?? null,
+        transcriptPath: primaryAncestor?.transcriptPath ?? null,
+      });
+
+    const injectedTools =
+      memoryAccessMode === "file-only" ? [] : getParentMemoryTools(ancestorCount);
+
     return {
       ...request,
       appendSystemPrompt: [...(request.appendSystemPrompt ?? []), systemInjection],
-      tools: [...request.tools, ...PARENT_MEMORY_TOOLS],
+      ...(injectedTools.length > 0 ? { tools: [...request.tools, ...injectedTools] } : {}),
     };
   });
 

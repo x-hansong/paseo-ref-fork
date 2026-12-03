@@ -79,11 +79,18 @@ export const EN_MESSAGES = {
   contextModeRecent: "Include latest turn (Recent)",
   contextModeFull: "Review full memory first (Full)",
   contextModeFocusedHint:
-    "Lightest: injects only short status hints and external-memory tool references without pasting long transcripts.",
+    "Lightest: injects only short status hints and a lazy parent-memory reference without pasting long transcripts.",
   contextModeRecentHint:
-    "In addition to external-memory tools, inlines the full text of the cutoff turn into the first prompt.",
+    "In addition to external memory, inlines the full text of the cutoff turn into the first prompt.",
   contextModeFullHint:
-    "Keeps the first prompt compact while instructing the new agent to read the parent history via external-memory tools before acting.",
+    "Keeps the first prompt compact while instructing the new agent to read the parent history on demand before acting.",
+  memoryAccessLabel: "External memory access",
+  memoryAccessTool: "Single tool (parent_memory)",
+  memoryAccessFileOnly: "File-only (0 injected tools)",
+  memoryAccessToolHint:
+    "Injects 1 compact tool (~230 tokens) only into forked sessions; works even inside strict workspace sandboxes.",
+  memoryAccessFileOnlyHint:
+    "Injects 0 tools (0 tool-schema tokens); exports index.md with turn line ranges + parent-transcript.md for native file reading.",
   intentLabel: "After launching the new session",
   intentContinue: "Send immediately (Default)",
   intentStandby: "Silent standby (No initial message)",
@@ -114,6 +121,7 @@ export const EN_MESSAGES = {
   lineageSummaryBase: "From {{provider}} · External memory mounted: Turns 1–{{cutoff}}",
   lineageSummaryPartial: " (cut off from {{total}} turns)",
   lineageSummaryAncestors: " · {{count}} generations",
+  lineageSummaryFileOnly: " · File-only (0 tools)",
   lineageSummaryStandby: " · Silent standby (ready for your message)",
   previewParentOutline: "Preview parent outline",
   copyParentId: "Copy parent ID",
@@ -121,7 +129,9 @@ export const EN_MESSAGES = {
   previewLoadError: "Unable to read snapshot: {{error}}",
   unknownError: "Unknown error",
   previewModalIntro:
-    "Indexed {{count}} turns (from {{provider}}). The agent can call list_parent_turns / search_parent_session / read_parent_session on demand.",
+    "Indexed {{count}} turns (from {{provider}}). The agent can query parent_memory (list/search/read) on demand.",
+  previewModalIntroFileOnly:
+    "Indexed {{count}} turns (from {{provider}}). File-only mode (0 injected tools): the agent reads index.md line ranges and parent-transcript.md natively.",
   previewTurnMeta: "{{tools}} tools · ~{{chars}} chars",
   previewModifiedFiles: "Modified files: {{files}}",
 
@@ -154,6 +164,11 @@ export const EN_MESSAGES = {
   settingsIntentContinue: "Send immediately (Default)",
   settingsIntentStandby: "Silent standby (No initial message)",
   settingsSectionContext: "Context & external memory",
+  settingsMemoryAccessLabel: "External memory access mode",
+  settingsMemoryAccessHint:
+    "Single tool injects one compact parent_memory tool (~65% fewer tool tokens than 3 tools). File-only injects zero tools and uses index.md line ranges + parent-transcript.md.",
+  settingsMemoryAccessTool: "Single compact tool · parent_memory (recommended)",
+  settingsMemoryAccessFileOnly: "File-only · zero injected tools (index.md + transcript)",
   settingsContextModeLabel: "Default context mode",
   settingsContextModeHint:
     "Focused mode sends only short status hints instead of pasting full chat history; the new agent reads parent turns on demand.",
@@ -167,9 +182,9 @@ export const EN_MESSAGES = {
   settingsBudget8k: "8,000 chars (recommended)",
   settingsBudget16k: "16,000 chars",
   settingsBudget36k: "36,000 chars (max)",
-  settingsExportTranscriptLabel: "Also export read-only Markdown transcript",
+  settingsExportTranscriptLabel: "Also export Markdown index & transcript",
   settingsExportTranscriptHint:
-    "Writes parent-transcript.md alongside snapshot.json as a fallback for runtimes without plugin tools.",
+    "Writes index.md (turn line ranges) and parent-transcript.md alongside snapshot.json. Always enabled in File-only mode.",
 } as const;
 
 export type RefForkMessageKey = keyof typeof EN_MESSAGES;
@@ -246,11 +261,18 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   contextModeRecent: "附带最新 1 轮全文（Recent）",
   contextModeFull: "先通读外部记忆（Full）",
   contextModeFocusedHint:
-    "最轻量：仅注入短状态提示与外部记忆工具引用，绝不贴整段长历史。",
+    "最轻量：仅注入短状态提示与按需记忆引用，绝不贴整段长历史。",
   contextModeRecentHint:
-    "在外部记忆工具之外，额外把截断点这 1 轮全文内联到首条 Prompt。",
+    "在外挂记忆之外，额外把截断点这 1 轮全文内联到首条 Prompt。",
   contextModeFullHint:
-    "不贴大段历史，但要求新 Agent 在动手前先用外部记忆工具通读父会话。",
+    "不贴大段历史，但要求新 Agent 在动手前先按需通读父会话历史。",
+  memoryAccessLabel: "外挂记忆访问方式",
+  memoryAccessTool: "单工具（parent_memory）",
+  memoryAccessFileOnly: "纯文件（0 工具注入）",
+  memoryAccessToolHint:
+    "仅为分叉会话注入 1 个精简工具（约 230 tokens），在严格目录沙箱下也能稳定读取。",
+  memoryAccessFileOnlyHint:
+    "不注入任何工具（0 工具定义 token）；自动生成带行号索引的 index.md + parent-transcript.md 供原生文件工具直读。",
   intentLabel: "新会话启动后",
   intentContinue: "立即发送并继续（默认）",
   intentStandby: "静默待命（不自动发送）",
@@ -280,6 +302,7 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   lineageSummaryBase: "来源 {{provider}} · 已挂载外部记忆 第 1–{{cutoff}} 轮",
   lineageSummaryPartial: "（截断于原会话共 {{total}} 轮）",
   lineageSummaryAncestors: " · {{count}} 代血缘",
+  lineageSummaryFileOnly: " · 纯文件零工具",
   lineageSummaryStandby: " · 静默待命中（可直接输入）",
   previewParentOutline: "预览父会话目录",
   copyParentId: "复制父 ID",
@@ -287,7 +310,9 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   previewLoadError: "无法读取快照：{{error}}",
   unknownError: "未知错误",
   previewModalIntro:
-    "共索引 {{count}} 轮（来源：{{provider}}）。当前 Agent 可按需调用 list_parent_turns / search_parent_session / read_parent_session 回查。",
+    "共索引 {{count}} 轮（来源：{{provider}}）。当前 Agent 可按需调用 parent_memory（list / search / read）回查。",
+  previewModalIntroFileOnly:
+    "共索引 {{count}} 轮（来源：{{provider}}）。纯文件模式（0 工具注入）：Agent 可直接通过 index.md 行号索引读取 parent-transcript.md。",
   previewTurnMeta: "{{tools}} 工具 · ~{{chars}} 字符",
   previewModifiedFiles: "修改文件：{{files}}",
 
@@ -320,9 +345,14 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   settingsIntentContinue: "立即发送并继续（默认）",
   settingsIntentStandby: "静默待命（不自动发送）",
   settingsSectionContext: "上下文与外部记忆模式",
+  settingsMemoryAccessLabel: "外挂记忆访问方式",
+  settingsMemoryAccessHint:
+    "单工具模式仅注入 1 个精简的 parent_memory 工具（比 3 工具省约 65% 工具定义 token）；纯文件模式不注入任何工具，直接通过 index.md 行号索引 + parent-transcript.md 读取。",
+  settingsMemoryAccessTool: "单个精简工具 · parent_memory（推荐）",
+  settingsMemoryAccessFileOnly: "纯文件 · 零工具注入（index.md 行号索引 + 转录）",
   settingsContextModeLabel: "默认上下文模式",
   settingsContextModeHint:
-    "Focused 模式仅注入短状态提示，不贴大段聊天记录，由新 Agent 按需调用外部记忆工具回查。",
+    "Focused 模式仅注入短状态提示，不贴大段聊天记录，由新 Agent 按需回查父会话。",
   settingsContextFocused: "纯引用 · 短状态提示（Focused，推荐）",
   settingsContextRecent: "附带最新 1 轮全文（Recent）",
   settingsContextFull: "要求先通读外部记忆（Full）",
@@ -333,9 +363,9 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   settingsBudget8k: "8,000 字符（推荐）",
   settingsBudget16k: "16,000 字符",
   settingsBudget36k: "36,000 字符（上限）",
-  settingsExportTranscriptLabel: "同时导出只读 Markdown 转录副本",
+  settingsExportTranscriptLabel: "同时导出 Markdown 行号索引与转录副本",
   settingsExportTranscriptHint:
-    "在快照目录额外保存 parent-transcript.md，供不支持插件工具的 Provider 兜底按需读取。",
+    "在快照目录额外保存 index.md（含每轮行号范围）与 parent-transcript.md；纯文件模式下始终自动开启。",
 };
 
 export const refForkMessages = defineTranslations({

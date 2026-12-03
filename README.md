@@ -26,14 +26,12 @@ Works across different model providers, Paseo agent profiles, and workspace mode
   - `focused` (default): Sends only source session metadata, short status hints for the cutoff turn, ground rules, and your new fork instruction.
   - `recent`: Also inlines the latest cutoff turn verbatim within a configurable character budget.
   - `full`: Pure reference-only prompt instructing the new agent to read the parent history on demand before continuing.
-- **Scoped read-only parent memory tools**: Attached only to Reference Forked agents via `agent.open.before`:
-  - `list_parent_turns` — Browse indexed parent turns, previews, tool counts, and edited files.
-  - `search_parent_session` — Search parent history by keyword or regex across user, assistant, tool, or reasoning scopes.
-  - `read_parent_session` — Read specific turns verbatim with optional tool outputs and reasoning blocks.
-  - Supports multi-generation lineage traversal via `ancestorIndex` (`0` = direct parent, `1` = grandparent, ...).
+- **Low-overhead read-only parent memory (two modes)**: Scoped only to Reference Forked agents via `agent.open.before` (zero overhead on regular sessions):
+  - **Single compact tool (`tool`, default)**: Injects one unified `parent_memory` tool (`action: "list" | "search" | "read"`) instead of three separate tools, cutting tool-schema overhead by ~65% and omitting `ancestorIndex` for single-generation forks.
+  - **File-only zero-tool mode (`file-only`)**: Injects **0 tools**; exports `index.md` (with exact `Lstart-Lend` line ranges per turn) alongside `parent-transcript.md` so the agent reads history via its native file/search tools.
 - **Silent standby mode (zero initial tokens)**: Optionally mount the handoff context directly into the new session's system prompt via `agent.open.before` without sending an initial turn — open the idle tab, review the lineage card, and type your own first message when ready (or pre-fill draft text into the composer).
 - **Cross-provider & profile switching**: Switch provider, model, session mode, or Paseo agent profile when forking.
-- **Read-only Markdown fallback**: Optionally writes `parent-transcript.md` alongside `snapshot.json` under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
+- **Read-only Markdown index & transcript**: Writes `index.md` (turn line-range index) and `parent-transcript.md` alongside `snapshot.json` under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
 - **Top-of-timeline lineage card**: Clearly displays the source session, cutoff turn, lineage depth, and external-memory status in the new session.
 
 ## Requirements
@@ -62,7 +60,7 @@ paseo plugin ls
 Run `/rfork` inside any active agent composer:
 
 ```text
-/rfork [--go] [--standby] [--focused|--recent|--full] [provider/model | @profile] [instruction]
+/rfork [--go] [--standby] [--file-only|--tool] [--focused|--recent|--full] [provider/model | @profile] [instruction]
 ```
 
 Examples:
@@ -70,6 +68,7 @@ Examples:
 - `/rfork` — Open the Reference Fork screen with the Turn Picker.
 - `/rfork --go Fix the failing unit test` — Immediately fork from the latest turn with your instruction.
 - `/rfork --go --standby` — Create an idle standby session with parent memory mounted (zero initial turn).
+- `/rfork --go --file-only` — Fork in zero-tool file-only mode (`index.md` + `parent-transcript.md`).
 - `/rfork --go codex/gpt-5.4 Review the recent refactor` — Immediately fork into another provider/model.
 - `/rfork --go @reviewer Audit the diff since main` — Fork using a configured Paseo profile.
 - `/rfork --recent Continue from the last step` — Open with `recent` context mode preselected.
@@ -87,8 +86,9 @@ Configure defaults under **Settings > Plugins > Reference Fork**:
 - Show per-turn Ref Fork trigger bar
 - Default workspace mode (`same` or `worktree`)
 - Default launch intent (`continue` or `standby`)
+- External memory access mode (`tool` single compact tool or `file-only` zero injected tools)
 - Default context mode (`focused`, `recent`, or `full`) and `recent` character budget
-- Export fallback `parent-transcript.md`
+- Export `index.md` & `parent-transcript.md`
 
 ## Development
 
@@ -104,7 +104,7 @@ paseo plugin logs paseo-ref-fork
 
 - Snapshots are stored locally under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
 - The plugin makes no external network requests itself.
-- When a forked agent runs, the handoff prompt and any parent-turn excerpts retrieved via `list_parent_turns`, `search_parent_session`, or `read_parent_session` are sent to the target agent's configured model provider.
+- When a forked agent runs, the handoff prompt and any parent-turn excerpts retrieved via `parent_memory` (or read from exported snapshot files in `file-only` mode) are sent to the target agent's configured model provider.
 
 ## License
 

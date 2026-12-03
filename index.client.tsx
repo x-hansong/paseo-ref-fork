@@ -18,6 +18,7 @@ import {
 function parseSlashArgs(raw: string): {
   instant: boolean;
   contextMode: "focused" | "recent" | "full" | "";
+  memoryAccessMode: "tool" | "file-only" | "";
   intent: "continue" | "standby" | "";
   providerHint: string;
   profileHint: string;
@@ -26,9 +27,10 @@ function parseSlashArgs(raw: string): {
   let rest = raw.trim();
   let instant = false;
   let contextMode: "focused" | "recent" | "full" | "" = "";
+  let memoryAccessMode: "tool" | "file-only" | "" = "";
   let intent: "continue" | "standby" | "" = "";
 
-  // Consume leading flags in any order: --go, --standby, --focused, --recent, --full.
+  // Consume leading flags in any order: --go, --standby, --focused, --recent, --full, --file-only, --tool.
   while (rest.startsWith("--")) {
     const spaceIdx = rest.indexOf(" ");
     const flag = (spaceIdx === -1 ? rest : rest.slice(0, spaceIdx)).toLowerCase();
@@ -48,13 +50,27 @@ function parseSlashArgs(raw: string): {
     } else if (flag === "--full") {
       contextMode = "full";
       rest = after;
+    } else if (flag === "--file-only") {
+      memoryAccessMode = "file-only";
+      rest = after;
+    } else if (flag === "--tool") {
+      memoryAccessMode = "tool";
+      rest = after;
     } else {
       break;
     }
   }
 
   if (!rest) {
-    return { instant, contextMode, intent, providerHint: "", profileHint: "", instruction: "" };
+    return {
+      instant,
+      contextMode,
+      memoryAccessMode,
+      intent,
+      providerHint: "",
+      profileHint: "",
+      instruction: "",
+    };
   }
 
   const spaceIdx = rest.indexOf(" ");
@@ -65,6 +81,7 @@ function parseSlashArgs(raw: string): {
     return {
       instant,
       contextMode,
+      memoryAccessMode,
       intent,
       providerHint: "",
       profileHint: firstToken.slice(1),
@@ -76,6 +93,7 @@ function parseSlashArgs(raw: string): {
     return {
       instant,
       contextMode,
+      memoryAccessMode,
       intent,
       providerHint: firstToken,
       profileHint: "",
@@ -83,7 +101,15 @@ function parseSlashArgs(raw: string): {
     };
   }
 
-  return { instant, contextMode, intent, providerHint: "", profileHint: "", instruction: rest };
+  return {
+    instant,
+    contextMode,
+    memoryAccessMode,
+    intent,
+    providerHint: "",
+    profileHint: "",
+    instruction: rest,
+  };
 }
 
 export default function contribute(client: PluginClientContext) {
@@ -178,7 +204,7 @@ export default function contribute(client: PluginClientContext) {
       name: "rfork",
       description: refForkMessages.message("slashDescription"),
       argumentHint:
-        "[--go] [--standby] [--focused|--recent|--full] [provider/model | @profile] [instruction]",
+        "[--go] [--standby] [--file-only|--tool] [--focused|--recent|--full] [provider/model | @profile] [instruction]",
       context: "agent",
       onSubmit({ args, agent, workspace, openScreen }) {
         const parsed = parseSlashArgs(args);
@@ -189,6 +215,7 @@ export default function contribute(client: PluginClientContext) {
             workspaceId: workspace.id,
             ...(parsed.instant ? { autoRun: "1" } : {}),
             ...(parsed.contextMode ? { contextMode: parsed.contextMode } : {}),
+            ...(parsed.memoryAccessMode ? { memoryAccessMode: parsed.memoryAccessMode } : {}),
             ...(parsed.intent ? { intent: parsed.intent } : {}),
             ...(parsed.providerHint ? { providerHint: parsed.providerHint } : {}),
             ...(parsed.profileHint ? { profileHint: parsed.profileHint } : {}),

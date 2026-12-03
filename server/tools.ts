@@ -126,51 +126,42 @@ function buildSnippet(text: string, matchIndex: number, matchLength: number, rad
   return `${prefix}${text.slice(start, end).replace(/\s+/g, " ")}${suffix}`;
 }
 
-export const listParentTurnsTool: AgentToolDefinition = defineAgentTool({
-  name: "list_parent_turns",
-  title: "List parent session turns",
-  description:
-    "Browse the turn index of the parent session (read-only external memory). Shows each turn's number, user prompt preview, modified files, tool count, and size so you can decide which turns to read with read_parent_session.",
-  input: z.object({
-    ancestorIndex: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .default(0)
-      .describe("0 = direct parent (default), 1 = grandparent, etc."),
-    offset: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .default(0)
-      .describe("Zero-based turn offset for paging."),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(100)
-      .optional()
-      .default(30)
-      .describe("Maximum number of turns to return (1..100)."),
-  }),
-  async execute({ ancestorIndex, offset, limit }, context) {
-    const resolved = await resolveAncestorSnapshot(context, ancestorIndex);
-    if (!resolved.ok) {
-      return { isError: true, text: resolved.error };
-    }
+interface ParentMemoryArgs {
+  action: "list" | "search" | "read";
+  query?: string;
+  regex?: boolean;
+  scope?: "all" | "user" | "assistant" | "tool" | "reasoning";
+  turnStart?: number;
+  turnEnd?: number;
+  includeToolOutputs?: boolean;
+  includeReasoning?: boolean;
+  offset?: number;
+  limit?: number;
+  maxChars?: number;
+  ancestorIndex?: number;
+}
 
-    const { lineage, ancestor, snapshot } = resolved;
+async function executeParentMemory(args: ParentMemoryArgs, context: AgentToolContext) {
+  const ancestorIndex = args.ancestorIndex ?? 0;
+  const resolved = await resolveAncestorSnapshot(context, ancestorIndex);
+  if (!resolved.ok) {
+    return { isError: true, text: resolved.error };
+  }
+
+  const { lineage, ancestor, snapshot } = resolved;
+
+  if (args.action === "list") {
+    const offset = args.offset ?? 0;
+    const limit = Math.min(100, Math.max(1, args.limit ?? 30));
     const slice = snapshot.turns.slice(offset, offset + limit);
     const lines: string[] = [
-      `Parent Session: ${ancestor.sourceTitle} (${ancestor.sourceProvider})`,
-      `Indexed Turns: ${snapshot.turns.length} (cutoff #${ancestor.cutoffTurnIndex} of ${ancestor.totalSourceTurns})`,
+      `Parent: ${ancestor.sourceTitle} (${ancestor.sourceProvider})`,
+      `Indexed Turns: ${snapshot.turns.length} (cutoff #${ancestor.cutoffTurnIndex}/${ancestor.totalSourceTurns})`,
     ];
 
     if (lineage.ancestors.length > 1) {
       lines.push(
-        `Lineage Chain (${lineage.ancestors.length} ancestors): ${lineage.ancestors
+        `Ancestors (${lineage.ancestors.length}): ${lineage.ancestors
           .map((a, idx) => `[${idx}] ${a.sourceTitle} (${a.cutoffTurnIndex}t)`)
           .join(" -> ")}`,
       );
@@ -178,20 +169,19 @@ export const listParentTurnsTool: AgentToolDefinition = defineAgentTool({
 
     lines.push("");
     if (slice.length === 0) {
-      lines.push(`No turns at offset ${offset} (total indexed turns: ${snapshot.turns.length}).`);
+      lines.push(`No turns at offset ${offset} (total: ${snapshot.turns.length}).`);
     } else {
       for (const turn of slice) {
-        const user = turn.userMessages.length > 0
-          ? singleLinePreview(turn.userMessages.join(" "), 120)
-          : "(no prompt)";
+        const user =
+          turn.userMessages.length > 0
+            ? singleLinePreview(turn.userMessages.join(" "), 120)
+            : "(no prompt)";
         const assistant =
           turn.assistantMessages.length > 0
             ? singleLinePreview(turn.assistantMessages[turn.assistantMessages.length - 1]!, 120)
             : "(no reply)";
         const files =
-          turn.modifiedFiles.length > 0
-            ? `\n  edited: ${turn.modifiedFiles.join(", ")}`
-            : "";
+          turn.modifiedFiles.length > 0 ? `\n  edited: ${turn.modifiedFiles.join(", ")}` : "";
         lines.push(
           `#${turn.turnIndex} (${turn.toolCalls.length} tools, ~${turn.charCount} chars)\n  user: ${user}\n  assistant: ${assistant}${files}`,
         );
@@ -199,15 +189,13 @@ export const listParentTurnsTool: AgentToolDefinition = defineAgentTool({
     }
 
     if (offset + slice.length < snapshot.turns.length) {
-      lines.push("");
-      lines.push(
-        `More turns available: call list_parent_turns with offset=${offset + slice.length}.`,
-      );
+      lines.push("", `More turns: action="list", offset=${offset + slice.length}.`);
     }
 
     return {
       text: lines.join("\n"),
       structuredContent: {
+        action: "list",
         ancestorIndex,
         totalAncestors: lineage.ancestors.length,
         totalTurns: snapshot.turns.length,
@@ -215,53 +203,23 @@ export const listParentTurnsTool: AgentToolDefinition = defineAgentTool({
         returned: slice.length,
       },
     };
-  },
-});
+  }
 
-export const searchParentSessionTool: AgentToolDefinition = defineAgentTool({
-  name: "search_parent_session",
-  title: "Search parent session",
-  description:
-    "Search the parent session's external memory by keyword or regex. Returns matching turn numbers and surrounding snippets so you can selectively inspect them with read_parent_session.",
-  input: z.object({
-    query: z.string().min(1).describe("Keyword or regular expression pattern to search for."),
-    mode: z
-      .enum(["substring", "regex"])
-      .optional()
-      .default("substring")
-      .describe("Case-insensitive substring (default) or regex."),
-    scope: z
-      .enum(["all", "user", "assistant", "tool", "reasoning"])
-      .optional()
-      .default("all")
-      .describe("Which part of each turn to search."),
-    ancestorIndex: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .default(0)
-      .describe("0 = direct parent (default), 1 = grandparent, etc."),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(30)
-      .optional()
-      .default(10)
-      .describe("Maximum matches to return (1..30)."),
-  }),
-  async execute({ query, mode, scope, ancestorIndex, limit }, context) {
-    const resolved = await resolveAncestorSnapshot(context, ancestorIndex);
-    if (!resolved.ok) {
-      return { isError: true, text: resolved.error };
+  if (args.action === "search") {
+    const query = args.query?.trim();
+    if (!query) {
+      return { isError: true, text: 'action="search" requires a non-empty `query`.' };
     }
 
-    let regex: RegExp | null = null;
+    const useRegex = args.regex ?? false;
+    const scope = args.scope ?? "all";
+    const limit = Math.min(30, Math.max(1, args.limit ?? 10));
+
+    let compiledRegex: RegExp | null = null;
     const lowered = query.toLowerCase();
-    if (mode === "regex") {
+    if (useRegex) {
       try {
-        regex = new RegExp(query, "i");
+        compiledRegex = new RegExp(query, "i");
       } catch (err) {
         return {
           isError: true,
@@ -272,8 +230,8 @@ export const searchParentSessionTool: AgentToolDefinition = defineAgentTool({
 
     const findMatch = (text: string): { index: number; length: number } | null => {
       if (!text) return null;
-      if (regex) {
-        const m = regex.exec(text);
+      if (compiledRegex) {
+        const m = compiledRegex.exec(text);
         return m ? { index: m.index, length: m[0].length } : null;
       }
       const idx = text.toLowerCase().indexOf(lowered);
@@ -281,16 +239,13 @@ export const searchParentSessionTool: AgentToolDefinition = defineAgentTool({
     };
 
     const hits: Array<{ turnIndex: number; field: string; snippet: string }> = [];
-    const { snapshot } = resolved;
 
     for (const turn of snapshot.turns) {
       if (hits.length >= limit) break;
 
       const candidates: Array<{ field: string; text: string }> = [];
       if (scope === "all" || scope === "user") {
-        for (const msg of turn.userMessages) {
-          candidates.push({ field: "user", text: msg });
-        }
+        for (const msg of turn.userMessages) candidates.push({ field: "user", text: msg });
       }
       if (scope === "all" || scope === "assistant") {
         for (const msg of turn.assistantMessages) {
@@ -304,14 +259,10 @@ export const searchParentSessionTool: AgentToolDefinition = defineAgentTool({
             text: [tc.summary, tc.error ?? "", tc.output ?? ""].filter(Boolean).join("\n"),
           });
         }
-        for (const err of turn.errors) {
-          candidates.push({ field: "error", text: err });
-        }
+        for (const err of turn.errors) candidates.push({ field: "error", text: err });
       }
       if (scope === "all" || scope === "reasoning") {
-        for (const r of turn.reasoning) {
-          candidates.push({ field: "reasoning", text: r });
-        }
+        for (const r of turn.reasoning) candidates.push({ field: "reasoning", text: r });
       }
 
       for (const candidate of candidates) {
@@ -329,8 +280,8 @@ export const searchParentSessionTool: AgentToolDefinition = defineAgentTool({
 
     if (hits.length === 0) {
       return {
-        text: `No matches for "${query}" (mode=${mode}, scope=${scope}) across ${snapshot.turns.length} turns in "${snapshot.sourceTitle}".`,
-        structuredContent: { matches: [] },
+        text: `No matches for "${query}" (regex=${useRegex}, scope=${scope}) across ${snapshot.turns.length} turns in "${snapshot.sourceTitle}".`,
+        structuredContent: { action: "search", matches: [] },
       };
     }
 
@@ -342,92 +293,86 @@ export const searchParentSessionTool: AgentToolDefinition = defineAgentTool({
 
     return {
       text: lines.join("\n"),
-      structuredContent: { matches: hits },
+      structuredContent: { action: "search", matches: hits },
     };
-  },
-});
+  }
 
-export const readParentSessionTool: AgentToolDefinition = defineAgentTool({
-  name: "read_parent_session",
-  title: "Read parent session turns",
+  // action === "read"
+  if (args.turnStart === undefined) {
+    return { isError: true, text: 'action="read" requires `turnStart` (1-based turn number).' };
+  }
+
+  const total = snapshot.turns.length;
+  if (total === 0) {
+    return { text: `Parent session "${snapshot.sourceTitle}" has no recorded turns.` };
+  }
+
+  const clampedStart = Math.max(1, Math.min(total, args.turnStart));
+  const clampedEnd = Math.max(clampedStart, Math.min(total, args.turnEnd ?? clampedStart));
+  const includeToolOutputs = args.includeToolOutputs ?? false;
+  const includeReasoning = args.includeReasoning ?? false;
+  const maxChars = Math.min(40000, Math.max(1000, args.maxChars ?? 12000));
+
+  const selected = snapshot.turns.filter(
+    (t) => t.turnIndex >= clampedStart && t.turnIndex <= clampedEnd,
+  );
+
+  const body = selected
+    .map((turn) => formatTurnForReading(turn, { includeToolOutputs, includeReasoning }))
+    .join("\n\n---\n\n");
+
+  const bounded = truncateHead(body, maxChars);
+  return {
+    text: bounded,
+    structuredContent: {
+      action: "read",
+      sourceTitle: snapshot.sourceTitle,
+      turnStart: clampedStart,
+      turnEnd: clampedEnd,
+      totalTurns: total,
+      truncated: body.length > maxChars,
+    },
+  };
+}
+
+const baseInputFields = {
+  action: z.enum(["list", "search", "read"]).describe("Operation."),
+  query: z.string().min(1).optional().describe("search: text or regex."),
+  regex: z.boolean().optional().describe("search: regex mode."),
+  scope: z
+    .enum(["all", "user", "assistant", "tool", "reasoning"])
+    .optional()
+    .describe("search: field filter."),
+  turnStart: z.number().int().min(1).optional().describe("read: first 1-based turn."),
+  turnEnd: z.number().int().min(1).optional().describe("read: last 1-based turn."),
+  includeToolOutputs: z.boolean().optional().describe("read: include tool logs/diffs."),
+  includeReasoning: z.boolean().optional().describe("read: include reasoning."),
+  offset: z.number().int().min(0).optional().describe("list: 0-based offset."),
+  limit: z.number().int().min(1).max(100).optional().describe("list/search: max items."),
+  maxChars: z.number().int().min(1000).max(40000).optional().describe("read: max chars."),
+};
+
+const singleAncestorTool: AgentToolDefinition = defineAgentTool({
+  name: "parent_memory",
+  title: "Parent session memory",
   description:
-    "Read specific turns verbatim from the parent session's external memory. Keeps verbose tool outputs collapsed by default to save tokens; set includeToolOutputs=true only when you need command logs or diffs.",
-  input: z.object({
-    turnStart: z.number().int().min(1).describe("First 1-based turn number to read."),
-    turnEnd: z
-      .number()
-      .int()
-      .min(1)
-      .optional()
-      .describe("Last 1-based turn number to read (inclusive). Defaults to turnStart."),
-    includeToolOutputs: z
-      .boolean()
-      .optional()
-      .default(false)
-      .describe("Include raw tool outputs (command logs, diffs, file reads). Default false."),
-    includeReasoning: z
-      .boolean()
-      .optional()
-      .default(false)
-      .describe("Include assistant reasoning/thinking blocks if recorded. Default false."),
-    maxChars: z
-      .number()
-      .int()
-      .min(1000)
-      .max(40000)
-      .optional()
-      .default(12000)
-      .describe("Maximum character budget for the returned text."),
-    ancestorIndex: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .default(0)
-      .describe("0 = direct parent (default), 1 = grandparent, etc."),
-  }),
-  async execute(
-    { turnStart, turnEnd, includeToolOutputs, includeReasoning, maxChars, ancestorIndex },
-    context,
-  ) {
-    const resolved = await resolveAncestorSnapshot(context, ancestorIndex);
-    if (!resolved.ok) {
-      return { isError: true, text: resolved.error };
-    }
-
-    const { snapshot } = resolved;
-    const total = snapshot.turns.length;
-    if (total === 0) {
-      return { text: `Parent session "${snapshot.sourceTitle}" has no recorded turns.` };
-    }
-
-    const clampedStart = Math.max(1, Math.min(total, turnStart));
-    const clampedEnd = Math.max(clampedStart, Math.min(total, turnEnd ?? clampedStart));
-
-    const selected = snapshot.turns.filter(
-      (t) => t.turnIndex >= clampedStart && t.turnIndex <= clampedEnd,
-    );
-
-    const body = selected
-      .map((turn) => formatTurnForReading(turn, { includeToolOutputs, includeReasoning }))
-      .join("\n\n---\n\n");
-
-    const bounded = truncateHead(body, maxChars);
-    return {
-      text: bounded,
-      structuredContent: {
-        sourceTitle: snapshot.sourceTitle,
-        turnStart: clampedStart,
-        turnEnd: clampedEnd,
-        totalTurns: total,
-        truncated: body.length > maxChars,
-      },
-    };
-  },
+    "Read-only parent session memory. Use action='list' for turn index, 'search' for text/regex lookup, or 'read' for verbatim turns (tool outputs off by default).",
+  input: z.object(baseInputFields),
+  execute: (args, context) => executeParentMemory(args, context),
 });
 
-export const PARENT_MEMORY_TOOLS: readonly AgentToolDefinition[] = [
-  listParentTurnsTool,
-  searchParentSessionTool,
-  readParentSessionTool,
-];
+const multiAncestorTool: AgentToolDefinition = defineAgentTool({
+  name: "parent_memory",
+  title: "Parent session memory",
+  description:
+    "Read-only parent session memory across ancestors. Use action='list', 'search', or 'read' (tool outputs off by default); ancestorIndex 0=parent, 1=grandparent.",
+  input: z.object({
+    ...baseInputFields,
+    ancestorIndex: z.number().int().min(0).optional().describe("0=parent, 1=grandparent."),
+  }),
+  execute: (args, context) => executeParentMemory(args, context),
+});
+
+export function getParentMemoryTools(ancestorCount: number): readonly AgentToolDefinition[] {
+  return [ancestorCount > 1 ? multiAncestorTool : singleAncestorTool];
+}

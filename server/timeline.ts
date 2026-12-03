@@ -475,59 +475,147 @@ export function toTurnSummary(turn: StoredTurn): TurnSummary {
   };
 }
 
-export function renderMarkdownTranscript(snapshot: StoredSnapshot): string {
-  const lines: string[] = [
-    `# Parent Session Transcript (Read-Only Reference)`,
-    "",
-    `- **Fork ID**: \`${snapshot.forkId}\``,
-    `- **Source Agent**: ${snapshot.sourceTitle} (\`${snapshot.sourceAgentId}\`)`,
-    `- **Source Provider**: ${snapshot.sourceProvider}`,
-    `- **Working Directory**: \`${snapshot.sourceCwd}\``,
-    `- **Turns Included**: ${snapshot.cutoffTurnIndex} / ${snapshot.totalSourceTurns}`,
-    `- **Snapshot Time**: ${snapshot.forkedAt}`,
-    "",
-    "---",
-    "",
-  ];
+export interface TranscriptTurnRange {
+  turnIndex: number;
+  startLine: number;
+  endLine: number;
+}
+
+export interface RenderedTranscriptBundle {
+  transcriptMarkdown: string;
+  indexMarkdown: string;
+  ranges: TranscriptTurnRange[];
+}
+
+export interface IndexAncestorLink {
+  sourceTitle: string;
+  cutoffTurnIndex: number;
+  indexPath: string | null;
+  transcriptPath: string | null;
+}
+
+export function renderTranscriptWithIndex(
+  snapshot: StoredSnapshot,
+  options?: {
+    transcriptPath?: string | null;
+    priorAncestors?: readonly IndexAncestorLink[];
+  },
+): RenderedTranscriptBundle {
+  const out: string[] = [];
+  const pushLines = (text: string) => {
+    for (const line of text.split("\n")) {
+      out.push(line);
+    }
+  };
+
+  pushLines(`# Parent Session Transcript (Read-Only Reference)`);
+  pushLines("");
+  pushLines(`- **Fork ID**: \`${snapshot.forkId}\``);
+  pushLines(`- **Source Agent**: ${snapshot.sourceTitle} (\`${snapshot.sourceAgentId}\`)`);
+  pushLines(`- **Source Provider**: ${snapshot.sourceProvider}`);
+  pushLines(`- **Working Directory**: \`${snapshot.sourceCwd}\``);
+  pushLines(`- **Turns Included**: ${snapshot.cutoffTurnIndex} / ${snapshot.totalSourceTurns}`);
+  pushLines(`- **Snapshot Time**: ${snapshot.forkedAt}`);
+  pushLines("");
+  pushLines("---");
+  pushLines("");
+
+  const ranges: TranscriptTurnRange[] = [];
 
   for (const turn of snapshot.turns) {
-    lines.push(`## Turn #${turn.turnIndex}${turn.timestamp ? ` (${turn.timestamp})` : ""}`);
-    lines.push("");
+    const startLine = out.length + 1;
+    pushLines(`## Turn #${turn.turnIndex}${turn.timestamp ? ` (${turn.timestamp})` : ""}`);
+    pushLines("");
 
     if (turn.userMessages.length > 0) {
-      lines.push("### User");
-      lines.push(turn.userMessages.join("\n\n"));
-      lines.push("");
+      pushLines("### User");
+      pushLines(turn.userMessages.join("\n\n"));
+      pushLines("");
     }
 
     if (turn.toolCalls.length > 0) {
-      lines.push(`### Tool Calls (${turn.toolCalls.length})`);
+      pushLines(`### Tool Calls (${turn.toolCalls.length})`);
       for (const tc of turn.toolCalls) {
-        lines.push(`- \`${tc.summary}\` [${tc.status}]`);
+        pushLines(`- \`${tc.summary}\` [${tc.status}]`);
         if (tc.error) {
-          lines.push(`  - Error: ${singleLinePreview(tc.error, 300)}`);
+          pushLines(`  - Error: ${singleLinePreview(tc.error, 300)}`);
         }
       }
-      lines.push("");
+      pushLines("");
     }
 
     if (turn.assistantMessages.length > 0) {
-      lines.push("### Assistant");
-      lines.push(turn.assistantMessages.join("\n\n"));
-      lines.push("");
+      pushLines("### Assistant");
+      pushLines(turn.assistantMessages.join("\n\n"));
+      pushLines("");
     }
 
     if (turn.errors.length > 0) {
-      lines.push("### Errors");
+      pushLines("### Errors");
       for (const err of turn.errors) {
-        lines.push(`- ${err}`);
+        pushLines(`- ${err}`);
       }
-      lines.push("");
+      pushLines("");
     }
 
-    lines.push("---");
-    lines.push("");
+    const endLine = out.length;
+    ranges.push({ turnIndex: turn.turnIndex, startLine, endLine });
+
+    pushLines("---");
+    pushLines("");
   }
 
-  return lines.join("\n");
+  const rangeByTurn = new Map(ranges.map((r) => [r.turnIndex, r]));
+  const indexLines: string[] = [
+    `# Parent Session Index: ${snapshot.sourceTitle}`,
+    `- Source: ${snapshot.sourceProvider} (\`${snapshot.sourceAgentId}\`) · Turns: 1–${snapshot.cutoffTurnIndex}/${snapshot.totalSourceTurns}`,
+  ];
+  if (options?.transcriptPath) {
+    indexLines.push(`- Transcript: \`${options.transcriptPath}\``);
+  }
+  indexLines.push(
+    `- Usage: read specific turns by line range (\`Lstart-Lend\`) from the transcript, or grep/rg it.`,
+    "",
+  );
+
+  for (const turn of snapshot.turns) {
+    const range = rangeByTurn.get(turn.turnIndex);
+    const loc = range ? ` [L${range.startLine}-L${range.endLine}]` : "";
+    const chars =
+      turn.charCount >= 1000 ? `${(turn.charCount / 1000).toFixed(1)}k` : String(turn.charCount);
+    const user =
+      turn.userMessages.length > 0
+        ? singleLinePreview(turn.userMessages.join(" "), 110)
+        : "(no prompt)";
+    const assistant =
+      turn.assistantMessages.length > 0
+        ? singleLinePreview(turn.assistantMessages[turn.assistantMessages.length - 1]!, 110)
+        : "(no reply)";
+    indexLines.push(`- **#${turn.turnIndex}**${loc} (${turn.toolCalls.length} tools, ~${chars} chars)`);
+    indexLines.push(`  - user: ${user}`);
+    indexLines.push(`  - assistant: ${assistant}`);
+    if (turn.modifiedFiles.length > 0) {
+      indexLines.push(`  - edited: ${turn.modifiedFiles.slice(0, 6).join(", ")}${turn.modifiedFiles.length > 6 ? ` (+${turn.modifiedFiles.length - 6})` : ""}`);
+    }
+  }
+
+  const ancestors = options?.priorAncestors ?? [];
+  if (ancestors.length > 0) {
+    indexLines.push("", "## Earlier Ancestors");
+    for (let i = 0; i < ancestors.length; i += 1) {
+      const a = ancestors[i]!;
+      const ref = a.indexPath ?? a.transcriptPath ?? "(snapshot only)";
+      indexLines.push(`- [${i + 1}] ${a.sourceTitle} (${a.cutoffTurnIndex}t): \`${ref}\``);
+    }
+  }
+
+  return {
+    transcriptMarkdown: out.join("\n"),
+    indexMarkdown: `${indexLines.join("\n")}\n`,
+    ranges,
+  };
+}
+
+export function renderMarkdownTranscript(snapshot: StoredSnapshot): string {
+  return renderTranscriptWithIndex(snapshot).transcriptMarkdown;
 }

@@ -10,6 +10,9 @@ export type RefForkLanguage = z.output<typeof refForkLanguageSchema>;
 export const refForkCopyRefModeSchema = z.enum(["full-turn", "compact"]);
 export type RefForkCopyRefMode = z.output<typeof refForkCopyRefModeSchema>;
 
+export const refForkMemoryAccessSchema = z.enum(["tool", "file-only"]);
+export type RefForkMemoryAccess = z.output<typeof refForkMemoryAccessSchema>;
+
 export const refForkSettingsSchema = z.object({
   /** UI language: auto follows Paseo's app locale, or override to English / Simplified Chinese. */
   language: refForkLanguageSchema.catch("auto"),
@@ -22,15 +25,21 @@ export const refForkSettingsSchema = z.object({
   /** Default behavior of the newly forked agent. */
   defaultIntent: z.enum(["continue", "standby"]).catch("continue"),
   /**
+   * How the forked agent accesses parent history:
+   * - tool (default): injects a single compact `parent_memory` tool via `agent.open.before`.
+   * - file-only: injects zero tools; agent reads `index.md` (with line ranges) and `parent-transcript.md` via native file tools.
+   */
+  memoryAccessMode: refForkMemoryAccessSchema.catch("tool"),
+  /**
    * Context handoff mode:
-   * - focused (default): metadata + short status hints only; agent pulls history via external-memory tools.
+   * - focused (default): metadata + short status hints only; agent pulls history on demand.
    * - recent: also inline the latest cutoff turn verbatim (bounded by tailCharBudget).
    * - full: reference-only prompt instructing the agent to read the parent history before continuing.
    */
   defaultContextMode: refForkContextModeSchema.catch("focused"),
   /** Max characters when contextMode is "recent". */
   tailCharBudget: z.number().int().min(2000).max(36000).catch(8000),
-  /** Also write a cleaned parent-transcript.md fallback file alongside snapshot.json. */
+  /** Also write cleaned Markdown transcript + index files alongside snapshot.json (always enabled in file-only mode). */
   exportTranscriptFile: z.boolean().catch(true),
 });
 

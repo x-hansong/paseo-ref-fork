@@ -11,12 +11,14 @@ When you start a Reference Fork, the plugin captures the source session's timeli
   - `recent`: appends the latest cutoff turn verbatim within the configured character budget.
   - `full`: instructs the new agent to inspect the parent session through the external-memory tools before continuing.
 - Workspace-as-source-of-truth instructions so the new agent checks current files and `git status` before relying on historical turns.
-- Three read-only external-memory tools attached only to Reference Forked agents via `agent.open.before`: `list_parent_turns`, `search_parent_session`, and `read_parent_session`. Multi-generation forks can traverse ancestor snapshots via `ancestorIndex`.
-- An optional cleaned Markdown transcript file (`parent-transcript.md`) as a read-only fallback for runtimes where plugin tools are unavailable.
+- Two read-only external-memory access modes (attached only to Reference Forked agents via `agent.open.before`):
+  - `tool` (default): attaches one compact `parent_memory` tool (`action: list | search | read`), omitting `ancestorIndex` for single-generation forks to keep tool-definition token overhead minimal.
+  - `file-only`: injects zero tools and exports `index.md` (with exact turn line ranges) alongside `parent-transcript.md` so the agent reads prior turns using its native file and search tools.
+- Optional cleaned Markdown index (`index.md`) and transcript (`parent-transcript.md`) files alongside `snapshot.json` (always written in `file-only` mode).
 - A lineage card at the top of the new agent's timeline linking back to the source session and cutoff turn.
 - Optional silent standby mode: skips sending an initial turn and instead injects the handoff reference via `agent.open.before`, leaving the new session idle with zero initial token usage until you send your first message.
 
-You can trigger a Reference Fork from any completed turn using the inline per-turn Ref Fork row, through the `/rfork` slash command (with optional `--go`, `--standby`, `--focused`, `--recent`, `--full`, `provider/model`, or `@profile` arguments), or from the Command Center. You can also click **Copy Ref** next to **Ref Fork** on any completed turn to write a read-only snapshot through that turn and copy a formatted reference (turn content, Paseo Agent ID, and snapshot file paths) to paste into another session.
+You can trigger a Reference Fork from any completed turn using the inline per-turn Ref Fork row, through the `/rfork` slash command (with optional `--go`, `--standby`, `--file-only`, `--tool`, `--focused`, `--recent`, `--full`, `provider/model`, or `@profile` arguments), or from the Command Center. You can also click **Copy Ref** next to **Ref Fork** on any completed turn to write a read-only snapshot through that turn and copy a formatted reference (turn content, Paseo Agent ID, and snapshot file paths) to paste into another session.
 
 ## Setup
 
@@ -28,8 +30,9 @@ Configurable host settings under Settings > Plugins > Reference Fork include:
 - Whether to append an inline Ref Fork trigger row after each completed turn.
 - Default workspace mode (`same` workspace or new `worktree`).
 - Default launch intent (`continue` immediately or `standby` ready).
+- Default external-memory access mode (`tool` single compact tool or `file-only` zero injected tools).
 - Default context mode (`focused`, `recent`, or `full`) and character budget for `recent` mode.
-- Whether to export a fallback `parent-transcript.md` file alongside `snapshot.json`.
+- Whether to export fallback `index.md` and `parent-transcript.md` files alongside `snapshot.json` (always enabled in `file-only` mode).
 
 ## Capabilities, data access, and limits
 

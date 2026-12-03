@@ -1,7 +1,11 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { renderMarkdownTranscript, type StoredSnapshot } from "./timeline";
+import {
+  renderTranscriptWithIndex,
+  type IndexAncestorLink,
+  type StoredSnapshot,
+} from "./timeline";
 
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
 
@@ -19,7 +23,8 @@ function assertSafeForkId(forkId: string): void {
 export async function saveSnapshot(
   snapshot: StoredSnapshot,
   exportTranscriptFile: boolean,
-): Promise<{ snapshotPath: string; transcriptPath: string | null }> {
+  priorAncestors?: readonly IndexAncestorLink[],
+): Promise<{ snapshotPath: string; transcriptPath: string | null; indexPath: string | null }> {
   assertSafeForkId(snapshot.forkId);
   const dir = path.join(getSnapshotsRootDir(), snapshot.forkId);
   await mkdir(dir, { recursive: true });
@@ -28,13 +33,21 @@ export async function saveSnapshot(
   await writeFile(snapshotPath, JSON.stringify(snapshot, null, 2), "utf8");
 
   let transcriptPath: string | null = null;
+  let indexPath: string | null = null;
   if (exportTranscriptFile) {
     transcriptPath = path.join(dir, "parent-transcript.md");
-    const markdown = renderMarkdownTranscript(snapshot);
-    await writeFile(transcriptPath, markdown, "utf8");
+    indexPath = path.join(dir, "index.md");
+    const bundle = renderTranscriptWithIndex(snapshot, {
+      transcriptPath,
+      priorAncestors,
+    });
+    await Promise.all([
+      writeFile(transcriptPath, bundle.transcriptMarkdown, "utf8"),
+      writeFile(indexPath, bundle.indexMarkdown, "utf8"),
+    ]);
   }
 
-  return { snapshotPath, transcriptPath };
+  return { snapshotPath, transcriptPath, indexPath };
 }
 
 export async function saveStandbyContext(forkId: string, content: string): Promise<string> {
@@ -77,6 +90,17 @@ export async function resolveTranscriptPathIfExists(forkId: string): Promise<str
   try {
     await access(transcriptPath);
     return transcriptPath;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolveIndexPathIfExists(forkId: string): Promise<string | null> {
+  assertSafeForkId(forkId);
+  const indexPath = path.join(getSnapshotsRootDir(), forkId, "index.md");
+  try {
+    await access(indexPath);
+    return indexPath;
   } catch {
     return null;
   }

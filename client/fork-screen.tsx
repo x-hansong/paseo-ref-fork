@@ -23,6 +23,7 @@ import {
 import {
   DEFAULT_REF_FORK_SETTINGS,
   type RefForkContextMode,
+  type RefForkMemoryAccess,
   refForkSettings,
 } from "../shared/settings";
 import { useRefForkI18n } from "./i18n";
@@ -37,6 +38,11 @@ function parseIntent(value: string | undefined): "continue" | "standby" | undefi
 
 function parseContextMode(value: string | undefined): RefForkContextMode | undefined {
   if (value === "focused" || value === "recent" || value === "full") return value;
+  return undefined;
+}
+
+function parseMemoryAccess(value: string | undefined): RefForkMemoryAccess | undefined {
+  if (value === "tool" || value === "file-only") return value;
   return undefined;
 }
 
@@ -77,6 +83,7 @@ export function RefForkScreen({
   const initialProviderHint = params.providerHint?.trim() ?? "";
   const initialProfileHint = params.profileHint?.trim() ?? "";
   const initialContextMode = parseContextMode(params.contextMode);
+  const initialMemoryAccess = parseMemoryAccess(params.memoryAccessMode);
   const initialIntent = parseIntent(params.intent);
   const isAutoRun = params.autoRun === "1";
 
@@ -87,6 +94,7 @@ export function RefForkScreen({
     initialProviderHint,
     initialProfileHint,
     initialContextMode ?? "",
+    initialMemoryAccess ?? "",
     initialIntent ?? "",
     initialInstruction,
     isAutoRun ? "1" : "0",
@@ -128,6 +136,9 @@ export function RefForkScreen({
   const [contextMode, setContextMode] = useState<RefForkContextMode>(
     initialContextMode ?? settings.defaultContextMode,
   );
+  const [memoryAccessMode, setMemoryAccessMode] = useState<RefForkMemoryAccess>(
+    initialMemoryAccess ?? settings.memoryAccessMode,
+  );
   const [intent, setIntent] = useState<"continue" | "standby">(
     initialIntent ?? settings.defaultIntent,
   );
@@ -146,6 +157,7 @@ export function RefForkScreen({
     setModelQuery("");
     setAutoRunFailed(null);
     setContextMode(initialContextMode ?? settings.defaultContextMode);
+    setMemoryAccessMode(initialMemoryAccess ?? settings.memoryAccessMode);
     setWorkspaceMode(settings.defaultWorkspaceMode);
     setWorktreeSourceCwd("");
     setWorktreeBranchName("");
@@ -169,8 +181,11 @@ export function RefForkScreen({
       if (!initialContextMode) {
         setContextMode(settingsState.values.defaultContextMode);
       }
+      if (!initialMemoryAccess) {
+        setMemoryAccessMode(settingsState.values.memoryAccessMode);
+      }
     }
-  }, [settingsState, initializedKey, paramKey, initialContextMode, initialIntent]);
+  }, [settingsState, initializedKey, paramKey, initialContextMode, initialMemoryAccess, initialIntent]);
 
   // Instant `/rfork --go` execution path: respects server settings defaults, @profile, and navigates to the new agent.
   useEffect(() => {
@@ -187,6 +202,7 @@ export function RefForkScreen({
       ...(initialProfileHint ? { profileHint: initialProfileHint } : {}),
       ...(initialProviderHint ? { provider: initialProviderHint } : {}),
       ...(initialContextMode ? { contextMode: initialContextMode } : {}),
+      ...(initialMemoryAccess ? { memoryAccessMode: initialMemoryAccess } : {}),
       ...(initialIntent ? { intent: initialIntent } : {}),
       ...(trimmedDraft ? { instruction: trimmedDraft } : {}),
     })
@@ -219,6 +235,7 @@ export function RefForkScreen({
     initialProfileHint,
     initialProviderHint,
     initialContextMode,
+    initialMemoryAccess,
     initialIntent,
     initialInstruction,
     createRefFork,
@@ -370,6 +387,7 @@ export function RefForkScreen({
           ? { worktreeBaseBranch: worktreeBaseBranch.trim() }
           : {}),
         contextMode,
+        memoryAccessMode,
         intent,
         ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
         ...(customTitle.trim() ? { title: customTitle.trim() } : {}),
@@ -1187,6 +1205,37 @@ export function RefForkScreen({
               : contextMode === "recent"
                 ? t("contextModeRecentHint")
                 : t("contextModeFullHint")}
+          </Text>
+        </View>
+
+        <View style={{ gap: 6, paddingTop: 4 }}>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+            {t("memoryAccessLabel")}
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setMemoryAccessMode("tool")}
+              style={chipStyle(memoryAccessMode === "tool")}
+            >
+              <Text style={chipTextStyle(memoryAccessMode === "tool")}>
+                {t("memoryAccessTool")}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setMemoryAccessMode("file-only")}
+              style={chipStyle(memoryAccessMode === "file-only")}
+            >
+              <Text style={chipTextStyle(memoryAccessMode === "file-only")}>
+                {t("memoryAccessFileOnly")}
+              </Text>
+            </Pressable>
+          </View>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
+            {memoryAccessMode === "file-only"
+              ? t("memoryAccessFileOnlyHint")
+              : t("memoryAccessToolHint")}
           </Text>
         </View>
 

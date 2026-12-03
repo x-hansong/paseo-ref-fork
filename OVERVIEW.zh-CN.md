@@ -11,12 +11,14 @@
   - `recent`：在字符预算内额外内联最近一轮截断对话的原文。
   - `full`：采用纯引用提示词，引导新 Agent 在继续前通过外挂记忆工具查阅父会话历史。
 - 明确要求新 Agent 以当前工作区文件和 `git status` 为准，而非盲信历史对话记录。
-- 仅通过 `agent.open.before` 为引用分叉创建的 Agent 挂载三个只读外挂记忆工具：`list_parent_turns`、`search_parent_session` 和 `read_parent_session`；多代连续分叉可通过 `ancestorIndex` 逐代向上回溯祖先快照。
-- 可选导出清洗后的 Markdown 文本快照（`parent-transcript.md`），在不支持插件工具的运行时作为只读回退来源。
+- 支持两种只读外挂记忆访问模式（仅通过 `agent.open.before` 作用于引用分叉会话，普通会话零开销）：
+  - `tool`（默认）：仅挂载 1 个精简的 `parent_memory` 工具（支持 `list` / `search` / `read`），单代分叉自动省略 `ancestorIndex` 字段以压缩工具定义 token。
+  - `file-only`（纯文件零工具）：不注入任何工具，自动生成带精确行号范围的 `index.md` 与 `parent-transcript.md`，供 Agent 使用原生文件与搜索工具按需直读。
+- 可选在 `snapshot.json` 同目录导出 `index.md` 与清洗后的 `parent-transcript.md`（纯文件模式下始终自动生成）。
 - 在新会话时间线顶部展示血缘信息卡片，标明来源会话、截断轮次和外挂记忆状态。
 - 支持静默待命模式（Standby）：不自动发送首轮消息，而是通过 `agent.open.before` 将交接背景写入系统提示词，让新会话以零首轮消耗保持空闲，等你亲自输入第一条消息。
 
-你可以通过每轮末尾的内联 Ref Fork 触发条、`/rfork` 斜杠命令（支持 `--go`、`--standby`、`--focused`、`--recent`、`--full`、`provider/model` 或 `@profile` 参数），或 Command Center 发起引用分叉。也可以直接点击每轮末尾 `Ref Fork` 旁的「复制引用（Copy Ref）」，自动生成截至该轮的只读快照并一键复制本轮内容、Paseo Agent ID 及快照路径，方便直接粘贴到其他会话中引用。
+你可以通过每轮末尾的内联 Ref Fork 触发条、`/rfork` 斜杠命令（支持 `--go`、`--standby`、`--file-only`、`--tool`、`--focused`、`--recent`、`--full`、`provider/model` 或 `@profile` 参数），或 Command Center 发起引用分叉。也可以直接点击每轮末尾 `Ref Fork` 旁的「复制引用（Copy Ref）」，自动生成截至该轮的只读快照并一键复制本轮内容、Paseo Agent ID 及快照路径，方便直接粘贴到其他会话中引用。
 
 ## 配置说明
 
@@ -28,8 +30,9 @@
 - 是否在每轮完成后的时间线末尾显示内联 Ref Fork 触发条。
 - 默认工作区模式（复用当前工作区 `same` 或新建 `worktree`）。
 - 默认启动意图（立即继续执行 `continue` 或待命 `standby`）。
+- 默认外挂记忆访问方式（`tool` 单个精简工具或 `file-only` 纯文件零工具注入）。
 - 默认上下文模式（`focused`、`recent` 或 `full`）以及 `recent` 模式的字符预算。
-- 是否在 `snapshot.json` 同目录额外生成 `parent-transcript.md` 只读回退文件。
+- 是否在 `snapshot.json` 同目录额外生成 `index.md` 与 `parent-transcript.md` 只读文件（纯文件模式下自动开启）。
 
 ## 能力、数据访问与限制
 

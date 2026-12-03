@@ -38,6 +38,7 @@ import {
 } from "./prompt";
 import {
   loadSnapshotById,
+  resolveIndexPathIfExists,
   resolveTranscriptPathIfExists,
   saveSnapshot,
   saveStandbyContext,
@@ -289,14 +290,25 @@ export async function handleCreateRefFork(
     turns: selectedTurns,
   };
 
-  const { snapshotPath, transcriptPath } = await saveSnapshot(
-    snapshot,
-    settings.exportTranscriptFile,
-  );
-
-  // 2. Build multi-generation ancestor chain (if parent itself was a Reference Fork).
+  // 2. Resolve parent lineage first so exported index.md can link earlier ancestors too.
   const parentMetadata = (sourceAgent as { metadata?: Record<string, unknown> }).metadata;
   const parentLineage = parseLineage(parentMetadata);
+  const priorAncestors = (parentLineage?.ancestors ?? []).slice(0, MAX_ANCESTORS - 1);
+
+  const memoryAccessMode = input.memoryAccessMode ?? settings.memoryAccessMode;
+  const shouldExportFiles = settings.exportTranscriptFile || memoryAccessMode === "file-only";
+
+  const { snapshotPath, transcriptPath, indexPath } = await saveSnapshot(
+    snapshot,
+    shouldExportFiles,
+    priorAncestors.map((a) => ({
+      sourceTitle: a.sourceTitle,
+      cutoffTurnIndex: a.cutoffTurnIndex,
+      indexPath: a.indexPath ?? null,
+      transcriptPath: a.transcriptPath,
+    })),
+  );
+
   const newAncestor: RefForkAncestor = {
     forkId,
     sourceAgentId: sourceAgent.id,
@@ -307,11 +319,13 @@ export async function handleCreateRefFork(
     totalSourceTurns: allTurns.length,
     snapshotPath,
     transcriptPath,
+    indexPath,
     forkedAt,
   };
   const lineage: RefForkLineage = {
     version: 1,
-    ancestors: [newAncestor, ...(parentLineage?.ancestors ?? [])].slice(0, MAX_ANCESTORS),
+    ancestors: [newAncestor, ...priorAncestors],
+    memoryAccessMode,
   };
 
   // 3. Resolve target agent configuration (Profile > Explicit provider > Source agent default).
@@ -424,6 +438,8 @@ export async function handleCreateRefFork(
       snapshot,
       targetCwd,
       transcriptPath,
+      indexPath,
+      memoryAccessMode,
       contextMode,
       tailCharBudget: settings.tailCharBudget,
       ancestorCount: lineage.ancestors.length,
@@ -434,6 +450,8 @@ export async function handleCreateRefFork(
       snapshot,
       targetCwd,
       transcriptPath,
+      indexPath,
+      memoryAccessMode,
       contextMode,
       tailCharBudget: settings.tailCharBudget,
       intent,
@@ -477,6 +495,8 @@ export async function handleCreateRefFork(
     cutoffTurnIndex,
     totalSourceTurns: allTurns.length,
     transcriptPath,
+    indexPath,
+    memoryAccessMode,
     forkedAt,
     ancestorCount: lineage.ancestors.length,
     standby: isStandby,
@@ -511,6 +531,8 @@ export async function handleCreateRefFork(
     cutoffTurnIndex,
     totalSourceTurns: allTurns.length,
     transcriptPath,
+    indexPath,
+    memoryAccessMode,
     standby: isStandby,
   };
 }
@@ -522,7 +544,10 @@ export async function handleReadSnapshotPreview(
   if (!snapshot) {
     throw new Error(`Snapshot not found for forkId: ${input.forkId}`);
   }
-  const transcriptPath = await resolveTranscriptPathIfExists(input.forkId);
+  const [transcriptPath, indexPath] = await Promise.all([
+    resolveTranscriptPathIfExists(input.forkId),
+    resolveIndexPathIfExists(input.forkId),
+  ]);
 
   return {
     forkId: snapshot.forkId,
@@ -533,6 +558,7 @@ export async function handleReadSnapshotPreview(
     totalSourceTurns: snapshot.totalSourceTurns,
     forkedAt: snapshot.forkedAt,
     transcriptPath,
+    indexPath,
     turns: snapshot.turns.map(toTurnSummary),
   };
 }
@@ -579,13 +605,14 @@ export async function handleCopyTurnRef(
     turns: selectedTurns,
   };
 
-  // Always export the cleaned Markdown transcript for Copy Ref so any target agent can read it directly.
-  const { snapshotPath, transcriptPath } = await saveSnapshot(snapshot, true);
+  // Always export the cleaned Markdown transcript + index for Copy Ref so any target agent can read it directly.
+  const { snapshotPath, transcriptPath, indexPath } = await saveSnapshot(snapshot, true);
 
   const text = buildCopyTurnRefText({
     snapshot,
     snapshotPath,
     transcriptPath,
+    indexPath,
     mode: settings.copyRefMode,
     charBudget: settings.tailCharBudget,
     locale: input.locale ?? "en",

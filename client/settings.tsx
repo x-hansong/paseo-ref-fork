@@ -128,6 +128,17 @@ export function RefForkSettingsScreen({ theme, layout }: PluginSurfaceProps) {
       <SettingsSection title={t("settingsSectionContext")}>
         <SettingsCard>
           <SettingsSelect
+            label={t("settingsMemoryAccessLabel")}
+            hint={t("settingsMemoryAccessHint")}
+            value={values.memoryAccessMode}
+            disabled={state.saving}
+            options={[
+              { label: t("settingsMemoryAccessTool"), value: "tool" },
+              { label: t("settingsMemoryAccessFileOnly"), value: "file-only" },
+            ]}
+            onValueChange={(memoryAccessMode) => update({ memoryAccessMode })}
+          />
+          <SettingsSelect
             label={t("settingsContextModeLabel")}
             hint={t("settingsContextModeHint")}
             value={values.defaultContextMode}

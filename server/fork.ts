@@ -89,6 +89,13 @@ function stripRefForkPrefix(title: string): string {
   return title.replace(/^(?:\[RefFork(?:\s+#\d+)?\]\s*)+/i, "").trim();
 }
 
+function summarizeInstructionForTitle(raw: string | undefined): string {
+  if (!raw) return "";
+  const singleLine = raw.replace(/\s+/g, " ").trim();
+  if (!singleLine) return "";
+  return singleLine.length > 56 ? `${singleLine.slice(0, 55).trimEnd()}…` : singleLine;
+}
+
 function slugifyBranch(title: string): string {
   const clean = stripRefForkPrefix(title)
     .toLowerCase()
@@ -497,11 +504,13 @@ export async function handleCreateRefFork(
 
   // 4. Resolve or create target workspace.
   const baseTitle = stripRefForkPrefix(sourceTitle) || sourceTitle;
+  const instructionTitle = summarizeInstructionForTitle(input.instruction);
+  const autoTitleBody = instructionTitle || baseTitle;
   const forkTitle =
     input.title?.trim() ||
     (cutoffTurnIndex > 0 && cutoffTurnIndex < allTurns.length
-      ? `[RefFork #${cutoffTurnIndex}] ${baseTitle}`
-      : `[RefFork] ${baseTitle}`);
+      ? `[RefFork #${cutoffTurnIndex}] ${autoTitleBody}`
+      : `[RefFork] ${autoTitleBody}`);
 
   let targetWorkspaceId = sourceAgent.workspaceId ?? null;
   let targetCwd = sourceAgent.cwd;

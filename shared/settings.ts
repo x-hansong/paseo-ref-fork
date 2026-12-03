@@ -26,17 +26,17 @@ export const refForkSettingsSchema = z.object({
   defaultIntent: z.enum(["continue", "standby"]).catch("continue"),
   /**
    * How the forked agent accesses parent history:
-   * - tool (default): injects a single compact `parent_memory` tool via `agent.open.before`.
-   * - file-only: injects zero tools; agent reads `index.md` (with line ranges) and `parent-transcript.md` via native file tools.
+   * - file-only (default): injects zero tools; agent reads `index.md` (with line ranges) and `parent-transcript.md` via native file tools.
+   * - tool: injects a single compact `parent_memory` tool via `agent.open.before` (useful for strict workspace sandboxes).
    */
-  memoryAccessMode: refForkMemoryAccessSchema.catch("tool"),
+  memoryAccessMode: refForkMemoryAccessSchema.catch("file-only"),
   /**
    * Context handoff mode:
-   * - focused (default): metadata + short status hints only; agent pulls history on demand.
-   * - recent: also inline the latest cutoff turn verbatim (bounded by tailCharBudget).
-   * - full: reference-only prompt instructing the agent to read the parent history before continuing.
+   * - recent (default): inline the latest cutoff turn verbatim (bounded by tailCharBudget) alongside lazy external memory.
+   * - focused: pure reference only (parent metadata + memory pointer + fork instruction, zero cutoff-turn excerpt).
+   * - full: pure reference prompt instructing the agent to read the parent history before continuing.
    */
-  defaultContextMode: refForkContextModeSchema.catch("focused"),
+  defaultContextMode: refForkContextModeSchema.catch("recent"),
   /** Max characters when contextMode is "recent". */
   tailCharBudget: z.number().int().min(2000).max(36000).catch(8000),
   /** Also write cleaned Markdown transcript + index files alongside snapshot.json (always enabled in file-only mode). */

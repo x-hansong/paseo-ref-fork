@@ -23,13 +23,13 @@ Works across different model providers, Paseo agent profiles, and workspace mode
 - **Mobile-first Reference Fork screen & remembered choices**: Places the instruction box, quick `Send now / Standby` toggle, and primary submit button right at the top of the screen, with a compact configuration summary below that opens focused modals for cutoff turn, target model/profile, workspace, and handoff behavior. Your last submitted UI choices are saved daemon-side in `<PASEO_HOME>/plugin-data/paseo-ref-fork/last-selection.json` (with safe fallbacks and a one-tap **Reset** button) without modifying host plugin settings.
 - **Fork from any completed turn**: Trigger from the inline per-turn Ref Fork bar, `/rfork`, or the Command Center.
 - **One-click `Copy Ref` per turn**: Click **Copy Ref** next to **Ref Fork** at the end of any turn to snapshot that session up to the clicked turn and copy a clean Markdown reference (turn content + Paseo Agent ID + read-only snapshot path) ready to paste into another session.
-- **Lazy context handoff (`focused` by default)**:
-  - `focused` (default): Sends only source session metadata, short status hints for the cutoff turn, ground rules, and your new fork instruction.
-  - `recent`: Also inlines the latest cutoff turn verbatim within a configurable character budget.
-  - `full`: Pure reference-only prompt instructing the new agent to read the parent history on demand before continuing.
+- **Lazy context handoff (`recent` by default)**:
+  - `recent` (default): Inlines the cutoff turn verbatim within a configurable character budget (stripping any nested prior Reference Fork boilerplate on multi-generation forks) alongside lazy external memory.
+  - `focused`: Pure reference only — sends parent session metadata, memory pointer, and your fork instruction with zero cutoff-turn excerpt.
+  - `full`: Pure reference prompt instructing the new agent to inspect parent history on demand before continuing.
 - **Low-overhead read-only parent memory (two modes)**: Scoped only to Reference Forked agents via `agent.open.before` (zero overhead on regular sessions):
-  - **Single compact tool (`tool`, default)**: Injects one unified `parent_memory` tool (`action: "list" | "search" | "read"`) instead of three separate tools, cutting tool-schema overhead by ~65% and omitting `ancestorIndex` for single-generation forks.
-  - **File-only zero-tool mode (`file-only`)**: Injects **0 tools**; exports `index.md` (with exact `Lstart-Lend` line ranges per turn) alongside `parent-transcript.md` so the agent reads history via its native file/search tools.
+  - **File-only zero-tool mode (`file-only`, default)**: Injects **0 tools**; exports `index.md` (with exact `Lstart-Lend` line ranges per turn) alongside `parent-transcript.md` so the agent reads history via its native file/search tools.
+  - **Single compact tool (`tool`)**: Injects one unified `parent_memory` tool (`action: "list" | "search" | "read"`) for strict workspace sandboxes that cannot read `~/.paseo`, omitting `ancestorIndex` for single-generation forks.
 - **Silent standby mode (zero initial tokens)**: Optionally mount the handoff context directly into the new session's system prompt via `agent.open.before` without sending an initial turn — open the idle tab, review the lineage card, and type your own first message when ready (or pre-fill draft text into the composer).
 - **Cross-provider, profile & cross-workspace switching**: Switch provider, model, session mode, or Paseo agent profile when forking, and target either the current workspace, another existing workspace on the host, a newly created local directory workspace (any folder, no Git required), or a new Git worktree.
 - **Read-only Markdown index & transcript**: Writes `index.md` (turn line-range index) and `parent-transcript.md` alongside `snapshot.json` under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
@@ -87,8 +87,8 @@ Configure defaults under **Settings > Plugins > Reference Fork**:
 - Show per-turn Ref Fork trigger bar
 - Default workspace mode (`same` or `worktree`)
 - Default launch intent (`continue` or `standby`)
-- External memory access mode (`tool` single compact tool or `file-only` zero injected tools)
-- Default context mode (`focused`, `recent`, or `full`) and `recent` character budget
+- External memory access mode (`file-only` zero injected tools by default, or `tool` single compact tool)
+- Default context mode (`recent` by default, `focused`, or `full`) and `recent` character budget
 - Export `index.md` & `parent-transcript.md`
 
 ## Development

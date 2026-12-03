@@ -454,6 +454,44 @@ export function sliceTurnsByCutoff(
   };
 }
 
+/**
+ * Detect a prior Reference Fork handoff prompt and extract only the user's real Task / Fork Instruction
+ * so multi-generation previews, index.md entries, and `recent` turns never nest boilerplate.
+ */
+export function extractRefForkUserTask(raw: string): {
+  isRefForkPrompt: boolean;
+  task: string | null;
+} {
+  const cleaned = cleanText(raw);
+  const isRefForkPrompt =
+    cleaned.startsWith("Reference Fork from read-only parent session") ||
+    cleaned.startsWith("Continue from a Reference Fork") ||
+    cleaned.startsWith("Continue work from a Reference Fork");
+  if (!isRefForkPrompt) {
+    return { isRefForkPrompt: false, task: null };
+  }
+
+  const instrMatch = cleaned.match(
+    /## (?:Fork Instruction|Task)\s*\n+([\s\S]+?)(?:\n\n(?:Start from |Use the fork instruction |Briefly confirm )|$)/,
+  );
+  const extracted = instrMatch?.[1]?.trim() ?? "";
+  return {
+    isRefForkPrompt: true,
+    task: extracted.length > 0 ? extracted : null,
+  };
+}
+
+export function extractConciseUserHint(userText: string, maxChars: number): string {
+  const { isRefForkPrompt, task } = extractRefForkUserTask(userText);
+  if (isRefForkPrompt) {
+    if (task) {
+      return `[RefFork] ${singleLinePreview(task, Math.max(20, maxChars - 10))}`;
+    }
+    return "[RefFork] (continue from parent)";
+  }
+  return singleLinePreview(cleanText(userText), maxChars);
+}
+
 export function toTurnSummary(turn: StoredTurn): TurnSummary {
   const userRaw = turn.userMessages.join("\n").trim();
   const assistantRaw = turn.assistantMessages[turn.assistantMessages.length - 1] ?? "";
@@ -463,7 +501,7 @@ export function toTurnSummary(turn: StoredTurn): TurnSummary {
     seqStart: turn.seqStart,
     seqEnd: turn.seqEnd,
     timestamp: turn.timestamp,
-    userPreview: userRaw ? singleLinePreview(userRaw, 140) : "(No user prompt)",
+    userPreview: userRaw ? extractConciseUserHint(userRaw, 140) : "(No user prompt)",
     assistantPreview: assistantRaw
       ? singleLinePreview(assistantRaw, 160)
       : turn.toolCalls.length > 0
@@ -585,7 +623,7 @@ export function renderTranscriptWithIndex(
       turn.charCount >= 1000 ? `${(turn.charCount / 1000).toFixed(1)}k` : String(turn.charCount);
     const user =
       turn.userMessages.length > 0
-        ? singleLinePreview(turn.userMessages.join(" "), 110)
+        ? extractConciseUserHint(turn.userMessages.join("\n"), 110)
         : "(no prompt)";
     const assistant =
       turn.assistantMessages.length > 0

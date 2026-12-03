@@ -133,8 +133,8 @@ export function RefForkSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             value={values.memoryAccessMode}
             disabled={state.saving}
             options={[
-              { label: t("settingsMemoryAccessTool"), value: "tool" },
               { label: t("settingsMemoryAccessFileOnly"), value: "file-only" },
+              { label: t("settingsMemoryAccessTool"), value: "tool" },
             ]}
             onValueChange={(memoryAccessMode) => update({ memoryAccessMode })}
           />
@@ -144,8 +144,8 @@ export function RefForkSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             value={values.defaultContextMode}
             disabled={state.saving}
             options={[
-              { label: t("settingsContextFocused"), value: "focused" },
               { label: t("settingsContextRecent"), value: "recent" },
+              { label: t("settingsContextFocused"), value: "focused" },
               { label: t("settingsContextFull"), value: "full" },
             ]}
             onValueChange={(defaultContextMode) => update({ defaultContextMode })}

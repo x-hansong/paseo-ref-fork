@@ -138,18 +138,18 @@ export const EN_MESSAGES = {
   contextModeRecent: "Include latest turn (Recent)",
   contextModeFull: "Review full memory first (Full)",
   contextModeFocusedHint:
-    "Lightest: injects only short status hints and a lazy parent-memory reference without pasting long transcripts.",
+    "Pure reference only: sends parent metadata, memory pointer, and your instruction without inlining any cutoff-turn excerpt.",
   contextModeRecentHint:
-    "In addition to external memory, inlines the full text of the cutoff turn into the first prompt.",
+    "Default: inlines the cutoff turn alongside external memory so follow-up instructions work immediately without extra lookups.",
   contextModeFullHint:
-    "Keeps the first prompt compact while instructing the new agent to read the parent history on demand before acting.",
+    "Pure reference prompt that instructs the new agent to inspect parent history on demand before acting.",
   memoryAccessLabel: "External memory access",
   memoryAccessTool: "Single tool (parent_memory)",
   memoryAccessFileOnly: "File-only (0 injected tools)",
   memoryAccessToolHint:
-    "Injects 1 compact tool (~230 tokens) only into forked sessions; works even inside strict workspace sandboxes.",
+    "Injects 1 compact tool (~230 tokens) only into forked sessions; useful inside strict workspace sandboxes that block reading ~/.paseo.",
   memoryAccessFileOnlyHint:
-    "Injects 0 tools (0 tool-schema tokens); exports index.md with turn line ranges + parent-transcript.md for native file reading.",
+    "Default: injects 0 tools (0 tool-schema tokens); exports index.md with turn line ranges + parent-transcript.md for native file reading.",
   intentLabel: "After launching the new session",
   intentContinue: "Send immediately (Default)",
   intentStandby: "Silent standby (No initial message)",
@@ -225,14 +225,14 @@ export const EN_MESSAGES = {
   settingsSectionContext: "Context & external memory",
   settingsMemoryAccessLabel: "External memory access mode",
   settingsMemoryAccessHint:
-    "Single tool injects one compact parent_memory tool (~65% fewer tool tokens than 3 tools). File-only injects zero tools and uses index.md line ranges + parent-transcript.md.",
-  settingsMemoryAccessTool: "Single compact tool · parent_memory (recommended)",
-  settingsMemoryAccessFileOnly: "File-only · zero injected tools (index.md + transcript)",
+    "File-only (default) injects zero tools and lets the agent read index.md line ranges + parent-transcript.md natively. Single tool injects one compact parent_memory tool for strict workspace sandboxes.",
+  settingsMemoryAccessTool: "Single compact tool · parent_memory (sandbox fallback)",
+  settingsMemoryAccessFileOnly: "File-only · zero injected tools (recommended, default)",
   settingsContextModeLabel: "Default context mode",
   settingsContextModeHint:
-    "Focused mode sends only short status hints instead of pasting full chat history; the new agent reads parent turns on demand.",
-  settingsContextFocused: "Reference only · short status hints (Focused, recommended)",
-  settingsContextRecent: "Include latest turn verbatim (Recent)",
+    "Recent (default) inlines the cutoff turn so short follow-ups work right away. Focused sends pure reference metadata and pointers with zero cutoff-turn excerpt.",
+  settingsContextFocused: "Pure reference only (Focused)",
+  settingsContextRecent: "Include cutoff turn verbatim (Recent, recommended)",
   settingsContextFull: "Instruct full memory review first (Full)",
   settingsTailBudgetLabel: "Latest turn inline budget (Recent mode only)",
   settingsTailBudgetHint:
@@ -379,18 +379,18 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   contextModeRecent: "附带最新 1 轮全文（Recent）",
   contextModeFull: "先通读外部记忆（Full）",
   contextModeFocusedHint:
-    "最轻量：仅注入短状态提示与按需记忆引用，绝不贴整段长历史。",
+    "真正纯引用：仅传递父会话元信息、按需记忆指针与本次指令，不附带截断当轮对话内容。",
   contextModeRecentHint:
-    "在外挂记忆之外，额外把截断点这 1 轮全文内联到首条 Prompt。",
+    "默认推荐：在外挂记忆之外附带截断当轮全文，短指令接续时新 Agent 一步到位无需额外回查。",
   contextModeFullHint:
-    "不贴大段历史，但要求新 Agent 在动手前先按需通读父会话历史。",
+    "纯引用提示词，不内联当轮内容，但要求新 Agent 在动手前先按需查阅父会话历史。",
   memoryAccessLabel: "外挂记忆访问方式",
   memoryAccessTool: "单工具（parent_memory）",
   memoryAccessFileOnly: "纯文件（0 工具注入）",
   memoryAccessToolHint:
-    "仅为分叉会话注入 1 个精简工具（约 230 tokens），在严格目录沙箱下也能稳定读取。",
+    "仅为分叉会话注入 1 个精简工具（约 230 tokens），适合禁止读取 ~/.paseo 目录的严格工作区沙箱。",
   memoryAccessFileOnlyHint:
-    "不注入任何工具（0 工具定义 token）；自动生成带行号索引的 index.md + parent-transcript.md 供原生文件工具直读。",
+    "默认推荐：不注入任何工具（0 工具定义 token）；自动生成带行号索引的 index.md + parent-transcript.md 供原生文件工具直读。",
   intentLabel: "新会话启动后",
   intentContinue: "立即发送并继续（默认）",
   intentStandby: "静默待命（不自动发送）",
@@ -465,15 +465,15 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   settingsSectionContext: "上下文与外部记忆模式",
   settingsMemoryAccessLabel: "外挂记忆访问方式",
   settingsMemoryAccessHint:
-    "单工具模式仅注入 1 个精简的 parent_memory 工具（比 3 工具省约 65% 工具定义 token）；纯文件模式不注入任何工具，直接通过 index.md 行号索引 + parent-transcript.md 读取。",
-  settingsMemoryAccessTool: "单个精简工具 · parent_memory（推荐）",
-  settingsMemoryAccessFileOnly: "纯文件 · 零工具注入（index.md 行号索引 + 转录）",
+    "纯文件模式（默认）不注入任何工具，直接通过 index.md 行号索引 + parent-transcript.md 读取；单工具模式仅在严格目录沙箱无法直读 ~/.paseo 时作为兜底。",
+  settingsMemoryAccessTool: "单个精简工具 · parent_memory（沙箱兜底）",
+  settingsMemoryAccessFileOnly: "纯文件 · 零工具注入（默认，推荐）",
   settingsContextModeLabel: "默认上下文模式",
   settingsContextModeHint:
-    "Focused 模式仅注入短状态提示，不贴大段聊天记录，由新 Agent 按需回查父会话。",
-  settingsContextFocused: "纯引用 · 短状态提示（Focused，推荐）",
-  settingsContextRecent: "附带最新 1 轮全文（Recent）",
-  settingsContextFull: "要求先通读外部记忆（Full）",
+    "Recent（默认）附带截断当轮原文，适合直接用短指令接续；Focused 为真正纯引用，不附带当轮内容，由新 Agent 按需回查。",
+  settingsContextFocused: "纯引用 · 不附带当轮（Focused）",
+  settingsContextRecent: "附带截断当轮原文（Recent，默认推荐）",
+  settingsContextFull: "纯引用 · 要求先通读外部记忆（Full）",
   settingsTailBudgetLabel: "最新轮次内联预算（仅 Recent 模式）",
   settingsTailBudgetHint:
     "仅在 Recent 模式下生效，超出预算时优先保留尾部内容。",

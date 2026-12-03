@@ -18,6 +18,7 @@ When you start a Reference Fork, the plugin captures the source session's timeli
 - Optional cleaned Markdown index (`index.md`) and transcript (`parent-transcript.md`) files alongside `snapshot.json` (always written in `file-only` mode).
 - A lineage card at the top of the new agent's timeline linking back to the source session and cutoff turn.
 - Optional silent standby mode: skips sending an initial turn and instead injects the handoff reference via `agent.open.before`, leaving the new session idle with zero initial token usage until you send your first message.
+- Mobile-first fork screen with remembered selections: puts the instruction input, quick send/standby toggle, and primary action button at the top of the screen, followed by compact summary rows that open focused modals for cutoff turn, target model/profile, workspace, and handoff options. Successful UI submissions save the chosen model/profile, relative workspace mode (`same` or `worktree`), context mode, memory access mode, and intent in `<PASEO_HOME>/plugin-data/paseo-ref-fork/last-selection.json`, with automatic fallback when an option is no longer available and a one-tap reset to plugin defaults.
 
 You can trigger a Reference Fork from any completed turn using the inline per-turn Ref Fork row, through the `/rfork` slash command (with optional `--go`, `--standby`, `--file-only`, `--tool`, `--focused`, `--recent`, `--full`, `provider/model`, or `@profile` arguments), or from the Command Center. You can also click **Copy Ref** next to **Ref Fork** on any completed turn to write a read-only snapshot through that turn and copy a formatted reference (turn content, Paseo Agent ID, and snapshot file paths) to paste into another session.
 
@@ -38,6 +39,6 @@ Configurable host settings under Settings > Plugins > Reference Fork include:
 ## Capabilities, data access, and limits
 
 - Reads the source agent's Paseo timeline, active workspaces, daemon agent profiles, and provider catalog on the local daemon.
-- Writes read-only snapshots under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
+- Writes read-only snapshots under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/` and remembers the last UI fork selection in `<PASEO_HOME>/plugin-data/paseo-ref-fork/last-selection.json`.
 - Does not make direct external network requests. However, the handoff prompt and any parent-turn excerpts returned by the external-memory tools are sent to the target agent's configured model provider when the new session runs.
 - Mid-conversation forks truncate parent conversation memory to the selected turn without reverting files on disk; the handoff prompt directs the new agent to treat workspace files and git state as authoritative.

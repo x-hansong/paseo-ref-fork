@@ -18,6 +18,7 @@
 - 可选在 `snapshot.json` 同目录导出 `index.md` 与清洗后的 `parent-transcript.md`（纯文件模式下始终自动生成）。
 - 在新会话时间线顶部展示血缘信息卡片，标明来源会话、截断轮次和外挂记忆状态。
 - 支持静默待命模式（Standby）：不自动发送首轮消息，而是通过 `agent.open.before` 将交接背景写入系统提示词，让新会话以零首轮消耗保持空闲，等你亲自输入第一条消息。
+- 面向手机端优化的分叉界面与上次配置记忆：打开分叉页即在最顶部展示指令输入框、立即发送/静默待命快捷切换与主提交按钮；下方以紧凑的配置摘要行呈现当前截断轮次、目标模型、工作区与交接行为，点击任意项即可通过独立弹层修改。每次从界面成功发起分叉后，插件会将所选目标模型/Profile、相对工作区模式（`same` 或 `worktree`）、上下文模式、记忆访问方式与启动意图保存在 `<PASEO_HOME>/plugin-data/paseo-ref-fork/last-selection.json` 中，下次自动沿用（失效时自动安全回退），并支持一键重置回插件默认值。
 
 你可以通过每轮末尾的内联 Ref Fork 触发条、`/rfork` 斜杠命令（支持 `--go`、`--standby`、`--file-only`、`--tool`、`--focused`、`--recent`、`--full`、`provider/model` 或 `@profile` 参数），或 Command Center 发起引用分叉。也可以直接点击每轮末尾 `Ref Fork` 旁的「复制引用（Copy Ref）」，自动生成截至该轮的只读快照并一键复制本轮内容、Paseo Agent ID 及快照路径，方便直接粘贴到其他会话中引用。
 
@@ -38,6 +39,6 @@
 ## 能力、数据访问与限制
 
 - 读取本地 Daemon 上源 Agent 的 Paseo 时间线、活跃工作区列表、已配置的 Agent Profile 以及 Provider/模型目录。
-- 在 `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/` 目录下保存只读轮次快照。
+- 在 `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/` 目录下保存只读轮次快照，并在 `<PASEO_HOME>/plugin-data/paseo-ref-fork/last-selection.json` 记录最近一次界面分叉选择。
 - 插件本身不发起外部网络请求；但在新会话运行时，交接提示词以及新 Agent 通过外挂记忆工具读取的父会话片段会发送给目标 Agent 所配置的模型提供商。
 - 从历史中间轮次分叉时，仅将父会话外挂记忆截断到所选轮次，不会回滚磁盘上的工作区文件；交接提示词会提醒新 Agent 以当前工作区与 git 状态为准。

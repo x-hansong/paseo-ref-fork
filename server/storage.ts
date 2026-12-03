@@ -1,6 +1,10 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import {
+  lastForkSelectionSchema,
+  type LastForkSelection,
+} from "../shared/contracts";
 import {
   renderTranscriptWithIndex,
   type IndexAncestorLink,
@@ -9,9 +13,42 @@ import {
 
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
 
-export function getSnapshotsRootDir(): string {
+export function getPluginDataDir(): string {
   const base = process.env.PASEO_HOME || path.join(os.homedir(), ".paseo");
-  return path.join(base, "plugin-data", "paseo-ref-fork", "snapshots");
+  return path.join(base, "plugin-data", "paseo-ref-fork");
+}
+
+export function getSnapshotsRootDir(): string {
+  return path.join(getPluginDataDir(), "snapshots");
+}
+
+export function getLastSelectionPath(): string {
+  return path.join(getPluginDataDir(), "last-selection.json");
+}
+
+export async function loadLastSelection(): Promise<LastForkSelection | null> {
+  try {
+    const raw = await readFile(getLastSelectionPath(), "utf8");
+    const parsed = lastForkSelectionSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveLastSelection(selection: LastForkSelection): Promise<void> {
+  const validated = lastForkSelectionSchema.parse(selection);
+  await mkdir(getPluginDataDir(), { recursive: true });
+  await writeFile(getLastSelectionPath(), JSON.stringify(validated, null, 2), "utf8");
+}
+
+export async function clearLastSelection(): Promise<boolean> {
+  try {
+    await rm(getLastSelectionPath(), { force: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function assertSafeForkId(forkId: string): void {

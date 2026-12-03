@@ -1,6 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   REF_FORK_LABEL_KEY,
+  clearLastSelectionRpc,
   copyTurnRefRpc,
   createRefForkRpc,
   inspectTurnsRpc,
@@ -8,6 +9,7 @@ import {
 } from "./shared/contracts";
 import { refForkSettings } from "./shared/settings";
 import {
+  handleClearLastSelection,
   handleCopyTurnRef,
   handleCreateRefFork,
   handleInspectTurns,
@@ -30,6 +32,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(copyTurnRefRpc, (input, context) =>
     handleCopyTurnRef(input, context, settings),
   );
+  server.handle(clearLastSelectionRpc, (input) => handleClearLastSelection(input));
 
   // 2. Dynamically attach external-memory tool (or zero tools in file-only mode) & compact reminder ONLY to Reference Forked agents.
   const removeOpenHook = server.addHook("agent.open.before", async ({ request }) => {

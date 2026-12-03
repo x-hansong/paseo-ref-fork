@@ -1,6 +1,6 @@
 {
   "name": "paseo-ref-fork",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "description": "Fork any Paseo conversation turn into a fresh cross-model session backed by lazy read-only parent memory tools.",
   "license": "MIT",

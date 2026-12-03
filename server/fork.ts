@@ -20,9 +20,11 @@ import {
   REF_FORK_LABEL_KEY,
   REF_FORK_METADATA_KEY,
   lineageCardDataSchema,
+  type clearLastSelectionRpc,
   type copyTurnRefRpc,
   type createRefForkRpc,
   type inspectTurnsRpc,
+  type LastForkSelection,
   type readSnapshotPreviewRpc,
   type RefForkAncestor,
   type RefForkLineage,
@@ -38,9 +40,12 @@ import {
   buildStandbySystemContext,
 } from "./prompt";
 import {
+  clearLastSelection,
+  loadLastSelection,
   loadSnapshotById,
   resolveIndexPathIfExists,
   resolveTranscriptPathIfExists,
+  saveLastSelection,
   saveSnapshot,
   saveStandbyContext,
 } from "./storage";
@@ -256,7 +261,7 @@ export async function handleInspectTurns(
   }
 
   const agent = refreshed.agent;
-  const [entries, configResult, providerSnap, workspacesRes] = await Promise.all([
+  const [entries, configResult, providerSnap, workspacesRes, lastSelection] = await Promise.all([
     fetchAllTimelineEntries(paseo, input.agentId),
     paseo.config.get().catch(() => null),
     paseo.providers.snapshot({ cwd: agent.cwd }).catch(() => null),
@@ -266,6 +271,7 @@ export async function handleInspectTurns(
         sort: [{ key: "activity_at", direction: "desc" }],
       })
       .catch(() => null),
+    loadLastSelection().catch(() => null),
   ]);
 
   const turns = groupEntriesIntoTurns(entries).map(toTurnSummary);
@@ -342,6 +348,7 @@ export async function handleInspectTurns(
     turns,
     profiles,
     providers,
+    lastSelection,
   };
 }
 
@@ -662,6 +669,52 @@ export async function handleCreateRefFork(
     await created.send(initialPrompt);
   }
 
+  // 9. Persist UI selection for next time (conservative workspace memory: only remember same/worktree).
+  if (input.rememberSelection) {
+    const trimmedProviderInput = input.provider?.trim() || "";
+    let savedTargetKind: LastForkSelection["targetKind"] = "same";
+    let savedProfileId: string | null = null;
+    let savedProvider: string | null = null;
+    let savedModel: string | null = null;
+    let savedModeId: string | null = null;
+
+    if (requestedProfileId) {
+      savedTargetKind = "profile";
+      savedProfileId = requestedProfileId;
+    } else if (trimmedProviderInput) {
+      const [prov, ...modelRest] = trimmedProviderInput.split("/");
+      if (prov) {
+        savedTargetKind = "provider";
+        savedProvider = prov;
+        savedModel = modelRest.join("/") || null;
+        savedModeId = input.modeId?.trim() || null;
+      }
+    }
+
+    const selectionToSave: LastForkSelection = {
+      version: 1,
+      targetKind: savedTargetKind,
+      profileId: savedProfileId,
+      provider: savedProvider,
+      model: savedModel,
+      modeId: savedModeId,
+      workspaceMode: workspaceMode === "worktree" ? "worktree" : "same",
+      contextMode,
+      memoryAccessMode,
+      intent,
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      await saveLastSelection(selectionToSave);
+    } catch (err) {
+      console.error(
+        "[paseo-ref-fork] failed to persist last selection:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+
   return {
     forkId,
     agentId: created.id,
@@ -766,4 +819,11 @@ export async function handleCopyTurnRef(
     transcriptPath,
     text,
   };
+}
+
+export async function handleClearLastSelection(
+  _input: RpcInput<typeof clearLastSelectionRpc>,
+): Promise<RpcOutput<typeof clearLastSelectionRpc>> {
+  const cleared = await clearLastSelection();
+  return { cleared };
 }

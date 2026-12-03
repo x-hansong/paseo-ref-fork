@@ -122,6 +122,22 @@ export const workspaceOptionSchema = z.object({
 
 export type WorkspaceOption = z.output<typeof workspaceOptionSchema>;
 
+export const lastForkSelectionSchema = z.object({
+  version: z.literal(1),
+  targetKind: z.enum(["same", "profile", "provider"]),
+  profileId: z.string().nullable().optional(),
+  provider: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
+  modeId: z.string().nullable().optional(),
+  workspaceMode: z.enum(["same", "worktree"]),
+  contextMode: z.enum(["focused", "recent", "full"]),
+  memoryAccessMode: z.enum(["tool", "file-only"]),
+  intent: z.enum(["continue", "standby"]),
+  updatedAt: z.string(),
+});
+
+export type LastForkSelection = z.output<typeof lastForkSelectionSchema>;
+
 export const inspectTurnsRpc = defineRpc({
   name: "ref-fork.inspect-turns",
   input: z.object({
@@ -142,6 +158,7 @@ export const inspectTurnsRpc = defineRpc({
     turns: z.array(turnSummarySchema),
     profiles: z.array(profileOptionSchema),
     providers: z.array(providerOptionSchema),
+    lastSelection: lastForkSelectionSchema.nullable().optional(),
   }),
 });
 
@@ -168,6 +185,7 @@ export const createRefForkRpc = defineRpc({
     intent: z.enum(["continue", "standby"]).optional(),
     instruction: z.string().optional(),
     title: z.string().optional(),
+    rememberSelection: z.boolean().optional(),
   }),
   output: z.object({
     forkId: z.string(),
@@ -218,5 +236,13 @@ export const copyTurnRefRpc = defineRpc({
     snapshotPath: z.string(),
     transcriptPath: z.string().nullable(),
     text: z.string(),
+  }),
+});
+
+export const clearLastSelectionRpc = defineRpc({
+  name: "ref-fork.clear-last-selection",
+  input: z.object({}),
+  output: z.object({
+    cleared: z.boolean(),
   }),
 });

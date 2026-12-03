@@ -20,6 +20,7 @@ Works across different model providers, Paseo agent profiles, and workspace mode
 
 ## Features
 
+- **Mobile-first Reference Fork screen & remembered choices**: Places the instruction box, quick `Send now / Standby` toggle, and primary submit button right at the top of the screen, with a compact configuration summary below that opens focused modals for cutoff turn, target model/profile, workspace, and handoff behavior. Your last submitted UI choices are saved daemon-side in `<PASEO_HOME>/plugin-data/paseo-ref-fork/last-selection.json` (with safe fallbacks and a one-tap **Reset** button) without modifying host plugin settings.
 - **Fork from any completed turn**: Trigger from the inline per-turn Ref Fork bar, `/rfork`, or the Command Center.
 - **One-click `Copy Ref` per turn**: Click **Copy Ref** next to **Ref Fork** at the end of any turn to snapshot that session up to the clicked turn and copy a clean Markdown reference (turn content + Paseo Agent ID + read-only snapshot path) ready to paste into another session.
 - **Lazy context handoff (`focused` by default)**:
@@ -102,7 +103,7 @@ paseo plugin logs paseo-ref-fork
 
 ## Privacy & Data Flow
 
-- Snapshots are stored locally under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
+- Snapshots are stored locally under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`, and your last UI fork selection is stored under `<PASEO_HOME>/plugin-data/paseo-ref-fork/last-selection.json`.
 - The plugin makes no external network requests itself.
 - When a forked agent runs, the handoff prompt and any parent-turn excerpts retrieved via `parent_memory` (or read from exported snapshot files in `file-only` mode) are sent to the target agent's configured model provider.
 

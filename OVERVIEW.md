@@ -10,7 +10,8 @@ When you start a Reference Fork, the plugin captures the source session's timeli
   - `focused` (default): includes only source session metadata, short status hints for the cutoff turn, ground rules, and your fork instruction.
   - `recent`: appends the latest cutoff turn verbatim within the configured character budget.
   - `full`: instructs the new agent to inspect the parent session through the external-memory tools before continuing.
-- Workspace-as-source-of-truth instructions so the new agent checks current files and `git status` before relying on historical turns.
+- Flexible target workspace placement: open a new tab in the current workspace (`same`), fork into another existing active workspace (`existing`), create a new local directory workspace for any folder (`local`, Git not required), or branch off a new Git `worktree`.
+- Workspace-as-source-of-truth instructions so the new agent checks current files and `git status` before relying on historical turns (and clearly distinguishes target vs. source directories on cross-workspace forks).
 - Two read-only external-memory access modes (attached only to Reference Forked agents via `agent.open.before`):
   - `tool` (default): attaches one compact `parent_memory` tool (`action: list | search | read`), omitting `ancestorIndex` for single-generation forks to keep tool-definition token overhead minimal.
   - `file-only`: injects zero tools and exports `index.md` (with exact turn line ranges) alongside `parent-transcript.md` so the agent reads prior turns using its native file and search tools.
@@ -36,7 +37,7 @@ Configurable host settings under Settings > Plugins > Reference Fork include:
 
 ## Capabilities, data access, and limits
 
-- Reads the source agent's Paseo timeline, daemon agent profiles, and provider catalog on the local daemon.
+- Reads the source agent's Paseo timeline, active workspaces, daemon agent profiles, and provider catalog on the local daemon.
 - Writes read-only snapshots under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
 - Does not make direct external network requests. However, the handoff prompt and any parent-turn excerpts returned by the external-memory tools are sent to the target agent's configured model provider when the new session runs.
 - Mid-conversation forks truncate parent conversation memory to the selected turn without reverting files on disk; the handoff prompt directs the new agent to treat workspace files and git state as authoritative.

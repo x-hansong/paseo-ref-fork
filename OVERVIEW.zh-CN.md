@@ -10,7 +10,8 @@
   - `focused`（默认）：仅包含源会话元信息、截断轮次的简短状态提示、基本规则以及新的分叉指令。
   - `recent`：在字符预算内额外内联最近一轮截断对话的原文。
   - `full`：采用纯引用提示词，引导新 Agent 在继续前通过外挂记忆工具查阅父会话历史。
-- 明确要求新 Agent 以当前工作区文件和 `git status` 为准，而非盲信历史对话记录。
+- 支持多种目标工作区位置：在当前工作区新开标签页（`same`）、分叉到本机其他已有工作区（`existing`）、基于任意本地目录新建工作区（`local`，不要求 Git 仓库），或新建隔离代码的 Git `worktree`。
+- 明确要求新 Agent 以当前工作区文件和 `git status` 为准，而非盲信历史对话记录（跨工作区时会自动区分标注目标目录与源会话目录）。
 - 支持两种只读外挂记忆访问模式（仅通过 `agent.open.before` 作用于引用分叉会话，普通会话零开销）：
   - `tool`（默认）：仅挂载 1 个精简的 `parent_memory` 工具（支持 `list` / `search` / `read`），单代分叉自动省略 `ancestorIndex` 字段以压缩工具定义 token。
   - `file-only`（纯文件零工具）：不注入任何工具，自动生成带精确行号范围的 `index.md` 与 `parent-transcript.md`，供 Agent 使用原生文件与搜索工具按需直读。
@@ -36,7 +37,7 @@
 
 ## 能力、数据访问与限制
 
-- 读取本地 Daemon 上源 Agent 的 Paseo 时间线、已配置的 Agent Profile 以及 Provider/模型目录。
+- 读取本地 Daemon 上源 Agent 的 Paseo 时间线、活跃工作区列表、已配置的 Agent Profile 以及 Provider/模型目录。
 - 在 `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/` 目录下保存只读轮次快照。
 - 插件本身不发起外部网络请求；但在新会话运行时，交接提示词以及新 Agent 通过外挂记忆工具读取的父会话片段会发送给目标 Agent 所配置的模型提供商。
 - 从历史中间轮次分叉时，仅将父会话外挂记忆截断到所选轮次，不会回滚磁盘上的工作区文件；交接提示词会提醒新 Agent 以当前工作区与 git 状态为准。

@@ -144,11 +144,15 @@ function buildReferenceContextLines(input: {
   } = input;
 
   const lastTurn = snapshot.turns[snapshot.turns.length - 1] ?? null;
+  const isCrossWorkspace =
+    Boolean(snapshot.sourceCwd) && path.resolve(targetCwd) !== path.resolve(snapshot.sourceCwd);
 
   const lines: string[] = [
     `## Parent Session`,
     `- **Title**: ${snapshot.sourceTitle} (${snapshot.sourceProvider}, \`${snapshot.sourceAgentId}\`)`,
-    `- **CWD**: \`${targetCwd}\``,
+    isCrossWorkspace
+      ? `- **Target CWD**: \`${targetCwd}\` (cross-workspace fork; parent was in \`${snapshot.sourceCwd}\`)`
+      : `- **CWD**: \`${targetCwd}\``,
     formatMemoryLine({ snapshot, transcriptPath, indexPath, memoryAccessMode, ancestorCount }),
   ];
 
@@ -172,11 +176,21 @@ function buildReferenceContextLines(input: {
     if (lastTurn.modifiedFiles.length > 0) {
       const previewFiles = lastTurn.modifiedFiles
         .slice(0, 6)
-        .map((f) => compactFilePath(f, targetCwd))
+        .map((f) =>
+          isCrossWorkspace
+            ? path.isAbsolute(f)
+              ? f
+              : path.resolve(snapshot.sourceCwd, f)
+            : compactFilePath(f, targetCwd),
+        )
         .join(", ");
       const extra =
         lastTurn.modifiedFiles.length > 6 ? ` (+${lastTurn.modifiedFiles.length - 6})` : "";
-      lines.push(`- **Edited**: ${previewFiles}${extra}`);
+      lines.push(
+        isCrossWorkspace
+          ? `- **Parent Edited**: ${previewFiles}${extra}`
+          : `- **Edited**: ${previewFiles}${extra}`,
+      );
     }
     if (lastTurn.errors.length > 0) {
       lines.push(

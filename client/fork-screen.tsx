@@ -19,6 +19,7 @@ import {
   type ProfileOption,
   type ProviderOption,
   type TurnSummary,
+  type WorkspaceOption,
 } from "../shared/contracts";
 import {
   DEFAULT_REF_FORK_SETTINGS,
@@ -127,9 +128,13 @@ export function RefForkScreen({
   const [selectedModel, setSelectedModel] = useState<string>("");
   const [selectedModeId, setSelectedModeId] = useState<string>("");
 
-  const [workspaceMode, setWorkspaceMode] = useState<"same" | "worktree">(
-    settings.defaultWorkspaceMode,
-  );
+  const [workspaceMode, setWorkspaceMode] = useState<
+    "same" | "existing" | "local" | "worktree"
+  >(settings.defaultWorkspaceMode);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
+  const [workspaceQuery, setWorkspaceQuery] = useState("");
+  const [localWorkspaceCwd, setLocalWorkspaceCwd] = useState("");
+  const [localWorkspaceTitle, setLocalWorkspaceTitle] = useState("");
   const [worktreeSourceCwd, setWorktreeSourceCwd] = useState("");
   const [worktreeBranchName, setWorktreeBranchName] = useState("");
   const [worktreeBaseBranch, setWorktreeBaseBranch] = useState("");
@@ -159,6 +164,10 @@ export function RefForkScreen({
     setContextMode(initialContextMode ?? settings.defaultContextMode);
     setMemoryAccessMode(initialMemoryAccess ?? settings.memoryAccessMode);
     setWorkspaceMode(settings.defaultWorkspaceMode);
+    setSelectedWorkspaceId("");
+    setWorkspaceQuery("");
+    setLocalWorkspaceCwd("");
+    setLocalWorkspaceTitle("");
     setWorktreeSourceCwd("");
     setWorktreeBranchName("");
     setWorktreeBaseBranch("");
@@ -313,6 +322,11 @@ export function RefForkScreen({
       setWorktreeSourceCwd("");
     }
 
+    const firstOtherWorkspace =
+      data.workspaces.find((ws) => !ws.isCurrent) ?? data.workspaces[0] ?? null;
+    setSelectedWorkspaceId(firstOtherWorkspace?.id ?? "");
+    setLocalWorkspaceCwd(data.candidateLocalDirs[0] ?? "");
+
     setInitializedKey(paramKey);
   }, [
     inspectQuery.data,
@@ -352,10 +366,29 @@ export function RefForkScreen({
     return turnOrderNewestFirst ? [...matched].reverse() : matched;
   }, [inspectQuery.data?.turns, turnQuery, turnOrderNewestFirst]);
 
+  const filteredWorkspaces: WorkspaceOption[] = useMemo(() => {
+    const workspaces = inspectQuery.data?.workspaces ?? [];
+    const q = workspaceQuery.trim().toLowerCase();
+    if (!q) return workspaces;
+    return workspaces.filter(
+      (ws) =>
+        ws.name.toLowerCase().includes(q) ||
+        ws.projectDisplayName.toLowerCase().includes(q) ||
+        ws.directory.toLowerCase().includes(q),
+    );
+  }, [inspectQuery.data?.workspaces, workspaceQuery]);
+
   const createMutation = useMutation({
     mutationFn: async () => {
       const data = inspectQuery.data;
       if (!data) throw new Error(t("sourceNotLoaded"));
+
+      if (workspaceMode === "existing" && !selectedWorkspaceId.trim()) {
+        throw new Error(t("existingWorkspaceRequired"));
+      }
+      if (workspaceMode === "local" && !localWorkspaceCwd.trim()) {
+        throw new Error(t("localWorkspacePathRequired"));
+      }
 
       let providerSpec: string | undefined;
       let profileId: string | undefined;
@@ -377,6 +410,15 @@ export function RefForkScreen({
         ...(providerSpec ? { provider: providerSpec } : {}),
         ...(modeId ? { modeId } : {}),
         workspaceMode,
+        ...(workspaceMode === "existing" && selectedWorkspaceId.trim()
+          ? { targetWorkspaceId: selectedWorkspaceId.trim() }
+          : {}),
+        ...(workspaceMode === "local" && localWorkspaceCwd.trim()
+          ? { localWorkspaceCwd: localWorkspaceCwd.trim() }
+          : {}),
+        ...(workspaceMode === "local" && localWorkspaceTitle.trim()
+          ? { localWorkspaceTitle: localWorkspaceTitle.trim() }
+          : {}),
         ...(workspaceMode === "worktree" && worktreeSourceCwd.trim()
           ? { worktreeSourceCwd: worktreeSourceCwd.trim() }
           : {}),
@@ -1049,6 +1091,24 @@ export function RefForkScreen({
             >
               <Text style={chipTextStyle(workspaceMode === "same")}>{t("workspaceSame")}</Text>
             </Pressable>
+            {data.workspaces.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setWorkspaceMode("existing")}
+                style={chipStyle(workspaceMode === "existing")}
+              >
+                <Text style={chipTextStyle(workspaceMode === "existing")}>
+                  {t("workspaceExisting", { count: data.workspaces.length })}
+                </Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setWorkspaceMode("local")}
+              style={chipStyle(workspaceMode === "local")}
+            >
+              <Text style={chipTextStyle(workspaceMode === "local")}>{t("workspaceLocal")}</Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               onPress={() => setWorkspaceMode("worktree")}
@@ -1060,6 +1120,192 @@ export function RefForkScreen({
             </Pressable>
           </View>
         </View>
+
+        {workspaceMode === "existing" && (
+          <View style={{ gap: 8, paddingTop: 4 }}>
+            {data.workspaces.length > 5 && (
+              <TextInput
+                value={workspaceQuery}
+                onChangeText={setWorkspaceQuery}
+                placeholder={t("existingWorkspaceSearchPlaceholder")}
+                placeholderTextColor={colors.foregroundMuted}
+                style={{
+                  color: colors.foreground,
+                  backgroundColor: colors.surface0,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  fontSize: 12,
+                }}
+              />
+            )}
+            {data.workspaces.length === 0 ? (
+              <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                {t("existingWorkspaceEmpty")}
+              </Text>
+            ) : (
+              <View style={{ maxHeight: 220 }}>
+                <ScrollView
+                  nestedScrollEnabled
+                  style={{ borderRadius: 8, borderWidth: 1, borderColor: colors.border }}
+                  contentContainerStyle={{ padding: 4, gap: 4 }}
+                >
+                  {filteredWorkspaces.map((ws) => {
+                    const active = selectedWorkspaceId === ws.id;
+                    const showProject =
+                      ws.projectDisplayName && ws.projectDisplayName !== ws.name;
+                    return (
+                      <Pressable
+                        key={ws.id}
+                        accessibilityRole="button"
+                        onPress={() => setSelectedWorkspaceId(ws.id)}
+                        style={{
+                          padding: 9,
+                          borderRadius: 7,
+                          backgroundColor: active ? colors.surface2 : colors.surface0,
+                          borderWidth: 1,
+                          borderColor: active ? colors.accent : "transparent",
+                          gap: 3,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color: active ? colors.accent : colors.foreground,
+                              fontSize: 13,
+                              fontWeight: "600",
+                              flex: 1,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {ws.name}
+                          </Text>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            {showProject && (
+                              <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
+                                {ws.projectDisplayName}
+                              </Text>
+                            )}
+                            {ws.workspaceKind === "worktree" && (
+                              <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
+                                [{t("existingWorkspaceWorktreeBadge")}]
+                              </Text>
+                            )}
+                            {ws.isCurrent && (
+                              <Text style={{ color: colors.accent, fontSize: 11 }}>
+                                ({t("existingWorkspaceCurrentBadge")})
+                              </Text>
+                            )}
+                          </View>
+                        </View>
+                        <Text
+                          style={{ color: colors.foregroundMuted, fontSize: 11 }}
+                          numberOfLines={1}
+                        >
+                          {ws.directory}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  {filteredWorkspaces.length === 0 && (
+                    <Text
+                      style={{
+                        color: colors.foregroundMuted,
+                        fontSize: 12,
+                        padding: 12,
+                        textAlign: "center",
+                      }}
+                    >
+                      {t("existingWorkspaceNoMatch")}
+                    </Text>
+                  )}
+                </ScrollView>
+              </View>
+            )}
+          </View>
+        )}
+
+        {workspaceMode === "local" && (
+          <View style={{ gap: 8, paddingTop: 4 }}>
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+              {t("localWorkspaceHint")}
+            </Text>
+            {data.candidateLocalDirs.length > 0 && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {data.candidateLocalDirs.map((dirPath) => {
+                  const active = localWorkspaceCwd.trim() === dirPath;
+                  const shortLabel = dirPath.split("/").filter(Boolean).pop() ?? dirPath;
+                  return (
+                    <Pressable
+                      key={dirPath}
+                      accessibilityRole="button"
+                      onPress={() => setLocalWorkspaceCwd(dirPath)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: active ? colors.accent : colors.border,
+                        backgroundColor: active ? colors.surface2 : colors.surface0,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: active ? colors.accent : colors.foreground,
+                          fontSize: 12,
+                          fontWeight: active ? "600" : "500",
+                        }}
+                      >
+                        {shortLabel}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <TextInput
+              value={localWorkspaceCwd}
+              onChangeText={setLocalWorkspaceCwd}
+              placeholder={t("localWorkspacePathPlaceholder")}
+              placeholderTextColor={colors.foregroundMuted}
+              style={{
+                color: colors.foreground,
+                backgroundColor: colors.surface0,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 13,
+              }}
+            />
+            <TextInput
+              value={localWorkspaceTitle}
+              onChangeText={setLocalWorkspaceTitle}
+              placeholder={t("localWorkspaceTitlePlaceholder")}
+              placeholderTextColor={colors.foregroundMuted}
+              style={{
+                color: colors.foreground,
+                backgroundColor: colors.surface0,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 13,
+              }}
+            />
+          </View>
+        )}
 
         {workspaceMode === "worktree" && (
           <View style={{ gap: 8, paddingTop: 4 }}>

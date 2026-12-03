@@ -2,7 +2,7 @@
 
 A [Paseo](https://paseo.sh) plugin that forks any turn of an existing conversation into a fresh, independent agent session with **lazy read-only external memory** instead of dumping the entire parent transcript into the new context window.
 
-Works across different model providers, Paseo agent profiles, and workspace modes (`same` workspace or a new Git `worktree`), including multi-generation forks.
+Works across different model providers, Paseo agent profiles, and workspace modes (`same` workspace, another `existing` workspace, a new `local` directory workspace, or a new Git `worktree`), including multi-generation forks.
 
 ## Screenshots
 
@@ -30,7 +30,7 @@ Works across different model providers, Paseo agent profiles, and workspace mode
   - **Single compact tool (`tool`, default)**: Injects one unified `parent_memory` tool (`action: "list" | "search" | "read"`) instead of three separate tools, cutting tool-schema overhead by ~65% and omitting `ancestorIndex` for single-generation forks.
   - **File-only zero-tool mode (`file-only`)**: Injects **0 tools**; exports `index.md` (with exact `Lstart-Lend` line ranges per turn) alongside `parent-transcript.md` so the agent reads history via its native file/search tools.
 - **Silent standby mode (zero initial tokens)**: Optionally mount the handoff context directly into the new session's system prompt via `agent.open.before` without sending an initial turn — open the idle tab, review the lineage card, and type your own first message when ready (or pre-fill draft text into the composer).
-- **Cross-provider & profile switching**: Switch provider, model, session mode, or Paseo agent profile when forking.
+- **Cross-provider, profile & cross-workspace switching**: Switch provider, model, session mode, or Paseo agent profile when forking, and target either the current workspace, another existing workspace on the host, a newly created local directory workspace (any folder, no Git required), or a new Git worktree.
 - **Read-only Markdown index & transcript**: Writes `index.md` (turn line-range index) and `parent-transcript.md` alongside `snapshot.json` under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
 - **Top-of-timeline lineage card**: Clearly displays the source session, cutoff turn, lineage depth, and external-memory status in the new session.
 

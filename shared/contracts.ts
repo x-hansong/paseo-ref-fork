@@ -111,6 +111,17 @@ export const providerOptionSchema = z.object({
 
 export type ProviderOption = z.output<typeof providerOptionSchema>;
 
+export const workspaceOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  projectDisplayName: z.string(),
+  directory: z.string(),
+  workspaceKind: z.enum(["directory", "local_checkout", "checkout", "worktree"]),
+  isCurrent: z.boolean(),
+});
+
+export type WorkspaceOption = z.output<typeof workspaceOptionSchema>;
+
 export const inspectTurnsRpc = defineRpc({
   name: "ref-fork.inspect-turns",
   input: z.object({
@@ -124,6 +135,8 @@ export const inspectTurnsRpc = defineRpc({
     isGitRepo: z.boolean(),
     gitRepoRoot: z.string().nullable(),
     candidateGitRepos: z.array(z.string()),
+    candidateLocalDirs: z.array(z.string()),
+    workspaces: z.array(workspaceOptionSchema),
     provider: z.string(),
     model: z.string().nullable(),
     turns: z.array(turnSummarySchema),
@@ -143,7 +156,10 @@ export const createRefForkRpc = defineRpc({
     provider: z.string().optional(),
     modeId: z.string().optional(),
     thinkingOptionId: z.string().optional(),
-    workspaceMode: z.enum(["same", "worktree"]).optional(),
+    workspaceMode: z.enum(["same", "existing", "local", "worktree"]).optional(),
+    targetWorkspaceId: z.string().optional(),
+    localWorkspaceCwd: z.string().optional(),
+    localWorkspaceTitle: z.string().optional(),
     worktreeSourceCwd: z.string().optional(),
     worktreeBranchName: z.string().optional(),
     worktreeBaseBranch: z.string().optional(),

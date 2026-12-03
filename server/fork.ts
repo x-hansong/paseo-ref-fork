@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { access, readdir } from "node:fs/promises";
+import { access, readdir, stat } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type {
@@ -106,6 +107,24 @@ function normalizeBranchInput(raw: string): string {
     .replace(/[-/]+$/g, "");
 }
 
+function expandUserPath(rawPath: string, baseCwd: string): string {
+  const trimmed = rawPath.trim();
+  if (trimmed === "~") return os.homedir();
+  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+    return path.resolve(os.homedir(), trimmed.slice(2));
+  }
+  return path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(baseCwd, trimmed);
+}
+
+async function isExistingDirectory(dirPath: string): Promise<boolean> {
+  try {
+    const info = await stat(dirPath);
+    return info.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 async function hasDotGit(dirPath: string): Promise<boolean> {
   try {
     await access(path.join(dirPath, ".git"));
@@ -173,6 +192,58 @@ async function discoverCandidateGitRepos(
   return ordered;
 }
 
+async function discoverCandidateLocalDirs(
+  baseCwd: string,
+  projectRoots: string[],
+  candidateGitRepos: string[],
+): Promise<string[]> {
+  const resolvedBase = path.resolve(baseCwd);
+  const seen = new Set<string>([resolvedBase]);
+  const ordered: string[] = [];
+
+  const addIfUnique = (dirPath: string | null | undefined) => {
+    if (!dirPath) return;
+    const normalized = path.resolve(dirPath);
+    if (seen.has(normalized)) return;
+    seen.add(normalized);
+    ordered.push(normalized);
+  };
+
+  for (const root of projectRoots) {
+    addIfUnique(root);
+    if (ordered.length >= 16) return ordered;
+  }
+
+  for (const repo of candidateGitRepos) {
+    addIfUnique(repo);
+    if (ordered.length >= 16) return ordered;
+  }
+
+  const scanSubdirs = async (parentDir: string) => {
+    try {
+      const entries = await readdir(parentDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") {
+          continue;
+        }
+        addIfUnique(path.join(parentDir, entry.name));
+        if (ordered.length >= 16) break;
+      }
+    } catch {
+      // Ignore unreadable directories.
+    }
+  };
+
+  await scanSubdirs(resolvedBase);
+
+  const parentDir = path.dirname(resolvedBase);
+  if (ordered.length < 16 && parentDir !== resolvedBase && parentDir !== os.homedir()) {
+    await scanSubdirs(parentDir);
+  }
+
+  return ordered;
+}
+
 export async function handleInspectTurns(
   input: RpcInput<typeof inspectTurnsRpc>,
   context: PluginHandlerContext,
@@ -185,10 +256,16 @@ export async function handleInspectTurns(
   }
 
   const agent = refreshed.agent;
-  const [entries, configResult, providerSnap] = await Promise.all([
+  const [entries, configResult, providerSnap, workspacesRes] = await Promise.all([
     fetchAllTimelineEntries(paseo, input.agentId),
     paseo.config.get().catch(() => null),
     paseo.providers.snapshot({ cwd: agent.cwd }).catch(() => null),
+    paseo.workspaces
+      .list({
+        page: { limit: 200 },
+        sort: [{ key: "activity_at", direction: "desc" }],
+      })
+      .catch(() => null),
   ]);
 
   const turns = groupEntriesIntoTurns(entries).map(toTurnSummary);
@@ -198,6 +275,27 @@ export async function handleInspectTurns(
   const candidateGitRepos = isGitRepo
     ? []
     : await discoverCandidateGitRepos(agent.cwd, touchedFiles);
+
+  const rawWorkspaces = (workspacesRes?.entries ?? []).filter(
+    (ws) => !ws.archivingAt && !ws.background,
+  );
+  const workspaces = rawWorkspaces
+    .map((ws) => ({
+      id: ws.id,
+      name: ws.name || ws.projectDisplayName || ws.id,
+      projectDisplayName: ws.projectDisplayName || ws.name || ws.id,
+      directory: ws.workspaceDirectory ?? ws.projectRootPath,
+      workspaceKind: ws.workspaceKind,
+      isCurrent: Boolean(agent.workspaceId && ws.id === agent.workspaceId),
+    }))
+    .sort((a, b) => Number(a.isCurrent) - Number(b.isCurrent));
+
+  const workspaceProjectRoots = rawWorkspaces.map((ws) => ws.projectRootPath).filter(Boolean);
+  const candidateLocalDirs = await discoverCandidateLocalDirs(
+    agent.cwd,
+    workspaceProjectRoots,
+    candidateGitRepos,
+  );
 
   const profiles = (configResult?.config.agentProfiles ?? []).map((p) => ({
     id: p.id,
@@ -237,6 +335,8 @@ export async function handleInspectTurns(
     isGitRepo,
     gitRepoRoot,
     candidateGitRepos,
+    candidateLocalDirs,
+    workspaces,
     provider: agent.provider,
     model: agent.model ?? null,
     turns,
@@ -399,8 +499,47 @@ export async function handleCreateRefFork(
   let targetWorkspaceId = sourceAgent.workspaceId ?? null;
   let targetCwd = sourceAgent.cwd;
 
-  if (workspaceMode === "worktree") {
-    const requestedWorktreeCwd = input.worktreeSourceCwd?.trim() || sourceAgent.cwd;
+  if (workspaceMode === "existing") {
+    const requestedWorkspaceId = input.targetWorkspaceId?.trim();
+    if (!requestedWorkspaceId) {
+      throw new Error(
+        "Target workspace is required when forking into an existing workspace.",
+      );
+    }
+    const existingWorkspace = await paseo.workspaces.ref(requestedWorkspaceId).refresh();
+    if (!existingWorkspace || existingWorkspace.archivingAt) {
+      throw new Error(`Target workspace not found or archived: ${requestedWorkspaceId}`);
+    }
+    targetWorkspaceId = existingWorkspace.id;
+    targetCwd =
+      existingWorkspace.workspaceDirectory ?? existingWorkspace.projectRootPath ?? sourceAgent.cwd;
+  } else if (workspaceMode === "local") {
+    const rawLocalCwd = input.localWorkspaceCwd?.trim();
+    if (!rawLocalCwd) {
+      throw new Error(
+        "Directory path is required when creating a new local workspace.",
+      );
+    }
+    const resolvedLocalDir = expandUserPath(rawLocalCwd, sourceAgent.cwd);
+    if (!(await isExistingDirectory(resolvedLocalDir))) {
+      throw new Error(
+        `Cannot create local workspace: "${resolvedLocalDir}" does not exist or is not a directory.`,
+      );
+    }
+    const localTitle = input.localWorkspaceTitle?.trim() || forkTitle;
+    const workspace = await paseo.workspaces.create({
+      title: localTitle,
+      source: {
+        kind: "directory",
+        path: resolvedLocalDir,
+      },
+    });
+    targetWorkspaceId = workspace.id;
+    targetCwd = workspace.directory ?? resolvedLocalDir;
+  } else if (workspaceMode === "worktree") {
+    const requestedWorktreeCwd = input.worktreeSourceCwd?.trim()
+      ? expandUserPath(input.worktreeSourceCwd, sourceAgent.cwd)
+      : sourceAgent.cwd;
     const resolvedRepoRoot = await findGitRepoRoot(requestedWorktreeCwd);
     if (!resolvedRepoRoot) {
       throw new Error(

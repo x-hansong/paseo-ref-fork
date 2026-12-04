@@ -20,6 +20,7 @@ function parseSlashArgs(raw: string): {
   contextMode: "focused" | "recent" | "full" | "";
   memoryAccessMode: "tool" | "file-only" | "";
   intent: "continue" | "standby" | "";
+  thinkingOptionId: string;
   providerHint: string;
   profileHint: string;
   instruction: string;
@@ -29,11 +30,13 @@ function parseSlashArgs(raw: string): {
   let contextMode: "focused" | "recent" | "full" | "" = "";
   let memoryAccessMode: "tool" | "file-only" | "" = "";
   let intent: "continue" | "standby" | "" = "";
+  let thinkingOptionId = "";
 
-  // Consume leading flags in any order: --go, --standby, --focused, --recent, --full, --file-only, --tool.
+  // Consume leading flags in any order: --go, --standby, --focused, --recent, --full, --file-only, --tool, --thinking=<id>.
   while (rest.startsWith("--")) {
     const spaceIdx = rest.indexOf(" ");
-    const flag = (spaceIdx === -1 ? rest : rest.slice(0, spaceIdx)).toLowerCase();
+    const rawFlag = spaceIdx === -1 ? rest : rest.slice(0, spaceIdx);
+    const flag = rawFlag.toLowerCase();
     const after = spaceIdx === -1 ? "" : rest.slice(spaceIdx + 1).trim();
     if (flag === "--go") {
       instant = true;
@@ -56,6 +59,19 @@ function parseSlashArgs(raw: string): {
     } else if (flag === "--tool") {
       memoryAccessMode = "tool";
       rest = after;
+    } else if (flag.startsWith("--thinking=")) {
+      const value = rawFlag.slice("--thinking=".length).trim();
+      if (value) thinkingOptionId = value;
+      rest = after;
+    } else if (flag === "--thinking") {
+      if (!after) {
+        rest = "";
+        break;
+      }
+      const nextSpace = after.indexOf(" ");
+      const value = (nextSpace === -1 ? after : after.slice(0, nextSpace)).trim();
+      if (value) thinkingOptionId = value;
+      rest = nextSpace === -1 ? "" : after.slice(nextSpace + 1).trim();
     } else {
       break;
     }
@@ -67,6 +83,7 @@ function parseSlashArgs(raw: string): {
       contextMode,
       memoryAccessMode,
       intent,
+      thinkingOptionId,
       providerHint: "",
       profileHint: "",
       instruction: "",
@@ -83,6 +100,7 @@ function parseSlashArgs(raw: string): {
       contextMode,
       memoryAccessMode,
       intent,
+      thinkingOptionId,
       providerHint: "",
       profileHint: firstToken.slice(1),
       instruction: trailing,
@@ -95,6 +113,7 @@ function parseSlashArgs(raw: string): {
       contextMode,
       memoryAccessMode,
       intent,
+      thinkingOptionId,
       providerHint: firstToken,
       profileHint: "",
       instruction: trailing,
@@ -106,6 +125,7 @@ function parseSlashArgs(raw: string): {
     contextMode,
     memoryAccessMode,
     intent,
+    thinkingOptionId,
     providerHint: "",
     profileHint: "",
     instruction: rest,
@@ -204,7 +224,7 @@ export default function contribute(client: PluginClientContext) {
       name: "rfork",
       description: refForkMessages.message("slashDescription"),
       argumentHint:
-        "[--go] [--standby] [--file-only|--tool] [--focused|--recent|--full] [provider/model | @profile] [instruction]",
+        "[--go] [--standby] [--file-only|--tool] [--focused|--recent|--full] [--thinking=<id>] [provider/model | @profile] [instruction]",
       context: "agent",
       onSubmit({ args, agent, workspace, openScreen }) {
         const parsed = parseSlashArgs(args);
@@ -217,6 +237,7 @@ export default function contribute(client: PluginClientContext) {
             ...(parsed.contextMode ? { contextMode: parsed.contextMode } : {}),
             ...(parsed.memoryAccessMode ? { memoryAccessMode: parsed.memoryAccessMode } : {}),
             ...(parsed.intent ? { intent: parsed.intent } : {}),
+            ...(parsed.thinkingOptionId ? { thinkingOptionId: parsed.thinkingOptionId } : {}),
             ...(parsed.providerHint ? { providerHint: parsed.providerHint } : {}),
             ...(parsed.profileHint ? { profileHint: parsed.profileHint } : {}),
             ...(parsed.instruction ? { instruction: parsed.instruction } : {}),

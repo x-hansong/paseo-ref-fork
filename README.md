@@ -31,7 +31,7 @@ Works across different model providers, Paseo agent profiles, and workspace mode
   - **File-only zero-tool mode (`file-only`, default)**: Injects **0 tools**; exports `index.md` (with exact `Lstart-Lend` line ranges per turn) alongside `parent-transcript.md` so the agent reads history via its native file/search tools.
   - **Single compact tool (`tool`)**: Injects one unified `parent_memory` tool (`action: "list" | "search" | "read"`) for strict workspace sandboxes that cannot read `~/.paseo`, omitting `ancestorIndex` for single-generation forks.
 - **Silent standby mode (zero initial tokens)**: Optionally mount the handoff context directly into the new session's system prompt via `agent.open.before` without sending an initial turn — open the idle tab, review the lineage card, and type your own first message when ready (or pre-fill draft text into the composer).
-- **Cross-provider, profile & cross-workspace switching**: Switch provider, model, session mode, or Paseo agent profile when forking, and target either the current workspace, another existing workspace on the host, a newly created local directory workspace (any folder, no Git required), or a new Git worktree.
+- **Cross-provider, profile, reasoning effort & cross-workspace switching**: Switch provider, model, reasoning effort (`thinkingOptionId`), session mode, or Paseo agent profile when forking (including overriding reasoning effort on the current model or a profile), and target either the current workspace, another existing workspace on the host, a newly created local directory workspace (any folder, no Git required), or a new Git worktree.
 - **Read-only Markdown index & transcript**: Writes `index.md` (turn line-range index) and `parent-transcript.md` alongside `snapshot.json` under `<PASEO_HOME>/plugin-data/paseo-ref-fork/snapshots/`.
 - **Top-of-timeline lineage card**: Clearly displays the source session, cutoff turn, lineage depth, and external-memory status in the new session.
 
@@ -61,7 +61,7 @@ paseo plugin ls
 Run `/rfork` inside any active agent composer:
 
 ```text
-/rfork [--go] [--standby] [--file-only|--tool] [--focused|--recent|--full] [provider/model | @profile] [instruction]
+/rfork [--go] [--standby] [--file-only|--tool] [--focused|--recent|--full] [--thinking=<id>] [provider/model | @profile] [instruction]
 ```
 
 Examples:
@@ -71,6 +71,7 @@ Examples:
 - `/rfork --go --standby` — Create an idle standby session with parent memory mounted (zero initial turn).
 - `/rfork --go --file-only` — Fork in zero-tool file-only mode (`index.md` + `parent-transcript.md`).
 - `/rfork --go codex/gpt-5.4 Review the recent refactor` — Immediately fork into another provider/model.
+- `/rfork --go --thinking=high codex/gpt-5.4 Review the recent refactor` — Fork with an explicit reasoning effort level.
 - `/rfork --go @reviewer Audit the diff since main` — Fork using a configured Paseo profile.
 - `/rfork --recent Continue from the last step` — Open with `recent` context mode preselected.
 

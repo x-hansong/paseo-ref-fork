@@ -105,6 +105,11 @@ export const EN_MESSAGES = {
   targetSameHint: "Launch a fresh session using {{provider}}.",
   modelsHeader: "Models ({{count}})",
   filterModelsPlaceholder: "Filter model name or ID…",
+  thinkingHeader: "Reasoning effort",
+  thinkingKeepSource: "Keep source",
+  thinkingKeepSourceWithValue: "Keep source ({{value}})",
+  thinkingProfileDefault: "Profile default",
+  thinkingProfileDefaultWithValue: "Profile default ({{value}})",
   modesHeader: "Permissions / Mode",
 
   // Section 3: Workspace & context mode
@@ -346,6 +351,11 @@ export const ZH_CN_MESSAGES: Record<RefForkMessageKey, string> = {
   targetSameHint: "将使用 {{provider}} 启动全新会话。",
   modelsHeader: "模型（{{count}}）",
   filterModelsPlaceholder: "过滤模型名称或 ID…",
+  thinkingHeader: "推理强度",
+  thinkingKeepSource: "沿用原会话",
+  thinkingKeepSourceWithValue: "沿用原会话 ({{value}})",
+  thinkingProfileDefault: "沿用 Profile",
+  thinkingProfileDefaultWithValue: "沿用 Profile ({{value}})",
   modesHeader: "权限 / 模式",
 
   // Section 3: Workspace & context mode

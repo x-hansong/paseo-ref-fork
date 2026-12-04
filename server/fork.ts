@@ -329,16 +329,32 @@ export async function handleInspectTurns(
       defaultModeId: entry.defaultModeId ?? null,
       models: (entry.models ?? [])
         .filter((m) => m.isSelectable !== false)
-        .map((m) => ({
-          id: m.id,
-          label: m.label,
-          isDefault: Boolean(m.isDefault),
-        })),
+        .map((m) => {
+          const thinkingOptions = (m.thinkingOptions ?? []).map((opt) => ({
+            id: opt.id,
+            label: opt.label,
+            isDefault: Boolean(opt.isDefault),
+          }));
+          const defaultThinkingOptionId =
+            m.defaultThinkingOptionId ??
+            thinkingOptions.find((opt) => opt.isDefault)?.id ??
+            null;
+          return {
+            id: m.id,
+            label: m.label,
+            isDefault: Boolean(m.isDefault),
+            ...(thinkingOptions.length > 0 ? { thinkingOptions } : {}),
+            ...(defaultThinkingOptionId ? { defaultThinkingOptionId } : {}),
+          };
+        }),
       modes: (entry.modes ?? []).map((m) => ({
         id: m.id,
         label: m.label,
       })),
     }));
+
+  const sourceThinkingOptionId =
+    (agent as { thinkingOptionId?: string | null }).thinkingOptionId ?? null;
 
   return {
     agentId: agent.id,
@@ -352,6 +368,7 @@ export async function handleInspectTurns(
     workspaces,
     provider: agent.provider,
     model: agent.model ?? null,
+    thinkingOptionId: sourceThinkingOptionId,
     turns,
     profiles,
     providers,
@@ -686,6 +703,7 @@ export async function handleCreateRefFork(
     let savedProvider: string | null = null;
     let savedModel: string | null = null;
     let savedModeId: string | null = null;
+    const savedThinkingOptionId = input.thinkingOptionId?.trim() || null;
 
     if (requestedProfileId) {
       savedTargetKind = "profile";
@@ -707,6 +725,7 @@ export async function handleCreateRefFork(
       provider: savedProvider,
       model: savedModel,
       modeId: savedModeId,
+      thinkingOptionId: savedThinkingOptionId,
       workspaceMode: workspaceMode === "worktree" ? "worktree" : "same",
       contextMode,
       memoryAccessMode,

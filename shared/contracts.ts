@@ -89,11 +89,23 @@ export const profileOptionSchema = z.object({
 
 export type ProfileOption = z.output<typeof profileOptionSchema>;
 
+export const providerThinkingOptionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  isDefault: z.boolean().optional(),
+});
+
+export type ProviderThinkingOption = z.output<typeof providerThinkingOptionSchema>;
+
 export const providerModelOptionSchema = z.object({
   id: z.string(),
   label: z.string(),
   isDefault: z.boolean(),
+  thinkingOptions: z.array(providerThinkingOptionSchema).optional(),
+  defaultThinkingOptionId: z.string().nullable().optional(),
 });
+
+export type ProviderModelOption = z.output<typeof providerModelOptionSchema>;
 
 export const providerModeOptionSchema = z.object({
   id: z.string(),
@@ -129,6 +141,7 @@ export const lastForkSelectionSchema = z.object({
   provider: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
   modeId: z.string().nullable().optional(),
+  thinkingOptionId: z.string().nullable().optional(),
   workspaceMode: z.enum(["same", "worktree"]),
   contextMode: z.enum(["focused", "recent", "full"]),
   memoryAccessMode: z.enum(["tool", "file-only"]),
@@ -155,6 +168,7 @@ export const inspectTurnsRpc = defineRpc({
     workspaces: z.array(workspaceOptionSchema),
     provider: z.string(),
     model: z.string().nullable(),
+    thinkingOptionId: z.string().nullable().optional(),
     turns: z.array(turnSummarySchema),
     profiles: z.array(profileOptionSchema),
     providers: z.array(providerOptionSchema),

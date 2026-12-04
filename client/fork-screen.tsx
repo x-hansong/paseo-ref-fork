@@ -19,7 +19,9 @@ import {
   createRefForkRpc,
   inspectTurnsRpc,
   type ProfileOption,
+  type ProviderModelOption,
   type ProviderOption,
+  type ProviderThinkingOption,
   type TurnSummary,
   type WorkspaceOption,
 } from "../shared/contracts";
@@ -72,6 +74,54 @@ function pathBasename(inputPath: string): string {
   return parts[parts.length - 1] ?? inputPath;
 }
 
+function findModelOption(
+  providers: readonly ProviderOption[],
+  providerId: string | null | undefined,
+  modelId: string | null | undefined,
+): ProviderModelOption | undefined {
+  if (!providerId) return undefined;
+  const prov = providers.find((p) => p.provider === providerId);
+  if (!prov) return undefined;
+  if (modelId) {
+    const exact = prov.models.find((m) => m.id === modelId);
+    if (exact) return exact;
+  }
+  return prov.models.find((m) => m.isDefault) ?? prov.models[0];
+}
+
+function getModelThinkingOptions(
+  model: ProviderModelOption | undefined,
+): ProviderThinkingOption[] {
+  return model?.thinkingOptions ?? [];
+}
+
+function getModelDefaultThinkingId(model: ProviderModelOption | undefined): string {
+  if (!model) return "";
+  if (model.defaultThinkingOptionId) return model.defaultThinkingOptionId;
+  return model.thinkingOptions?.find((opt) => opt.isDefault)?.id ?? "";
+}
+
+function matchThinkingOptionId(
+  options: readonly ProviderThinkingOption[],
+  requested: string | null | undefined,
+): string | null {
+  const trimmed = requested?.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  const matched = options.find(
+    (opt) => opt.id.toLowerCase() === lower || opt.label.toLowerCase() === lower,
+  );
+  return matched ? matched.id : null;
+}
+
+function resolveThinkingLabel(
+  options: readonly ProviderThinkingOption[],
+  optionId: string | null | undefined,
+): string {
+  if (!optionId) return "";
+  return options.find((opt) => opt.id === optionId)?.label ?? optionId;
+}
+
 export function createRefForkScreen(prepareStandbyComposer?: PrepareStandbyComposerFn) {
   return function BoundRefForkScreen(props: PluginScreenProps) {
     return <RefForkScreen {...props} prepareStandbyComposer={prepareStandbyComposer} />;
@@ -94,6 +144,7 @@ export function RefForkScreen({
   const initialContextMode = parseContextMode(params.contextMode);
   const initialMemoryAccess = parseMemoryAccess(params.memoryAccessMode);
   const initialIntent = parseIntent(params.intent);
+  const initialThinkingOptionId = params.thinkingOptionId?.trim() ?? "";
   const isAutoRun = params.autoRun === "1";
 
   const paramKey = [
@@ -105,6 +156,7 @@ export function RefForkScreen({
     initialContextMode ?? "",
     initialMemoryAccess ?? "",
     initialIntent ?? "",
+    initialThinkingOptionId,
     initialInstruction,
     isAutoRun ? "1" : "0",
   ].join("|");
@@ -141,6 +193,7 @@ export function RefForkScreen({
   const [selectedProvider, setSelectedProvider] = useState<string>("");
   const [selectedModel, setSelectedModel] = useState<string>("");
   const [selectedModeId, setSelectedModeId] = useState<string>("");
+  const [selectedThinkingOptionId, setSelectedThinkingOptionId] = useState<string>("");
 
   const [workspaceMode, setWorkspaceMode] = useState<
     "same" | "existing" | "local" | "worktree"
@@ -201,6 +254,7 @@ export function RefForkScreen({
       ...(initialCutoffSeq !== undefined ? { cutoffSeq: initialCutoffSeq } : {}),
       ...(initialProfileHint ? { profileHint: initialProfileHint } : {}),
       ...(initialProviderHint ? { provider: initialProviderHint } : {}),
+      ...(initialThinkingOptionId ? { thinkingOptionId: initialThinkingOptionId } : {}),
       ...(initialContextMode ? { contextMode: initialContextMode } : {}),
       ...(initialMemoryAccess ? { memoryAccessMode: initialMemoryAccess } : {}),
       ...(initialIntent ? { intent: initialIntent } : {}),
@@ -237,6 +291,7 @@ export function RefForkScreen({
     initialContextMode,
     initialMemoryAccess,
     initialIntent,
+    initialThinkingOptionId,
     initialInstruction,
     createRefFork,
     navigation,
@@ -370,6 +425,64 @@ export function RefForkScreen({
     setSelectedModel(nextModel);
     setSelectedModeId(nextModeId);
 
+    // 2b. Reasoning effort / thinking option resolution.
+    let resolvedTargetModel: ProviderModelOption | undefined;
+    if (nextTargetKind === "provider") {
+      resolvedTargetModel = findModelOption(data.providers, nextProvider, nextModel);
+    } else if (nextTargetKind === "profile") {
+      const matchedProf = data.profiles.find((p) => p.id === nextProfileId);
+      resolvedTargetModel = findModelOption(
+        data.providers,
+        matchedProf?.provider,
+        matchedProf?.model,
+      );
+    } else {
+      resolvedTargetModel = findModelOption(data.providers, data.provider, data.model);
+    }
+    const resolvedThinkingOptions = getModelThinkingOptions(resolvedTargetModel);
+
+    let nextThinkingOptionId = "";
+    if (initialThinkingOptionId) {
+      nextThinkingOptionId =
+        matchThinkingOptionId(resolvedThinkingOptions, initialThinkingOptionId) ??
+        initialThinkingOptionId;
+    } else if (nextTargetKind === "provider") {
+      const rememberedThinking =
+        last?.targetKind === "provider" ? last.thinkingOptionId : null;
+      if (rememberedThinking) {
+        const matched = matchThinkingOptionId(resolvedThinkingOptions, rememberedThinking);
+        if (matched) {
+          nextThinkingOptionId = matched;
+        } else {
+          nextThinkingOptionId = getModelDefaultThinkingId(resolvedTargetModel);
+          if (resolvedThinkingOptions.length > 0) {
+            hadFallback = true;
+          }
+        }
+      } else {
+        nextThinkingOptionId = getModelDefaultThinkingId(resolvedTargetModel);
+      }
+    } else if (nextTargetKind === "same" && last?.targetKind === "same" && last.thinkingOptionId) {
+      const matched = matchThinkingOptionId(resolvedThinkingOptions, last.thinkingOptionId);
+      if (matched) {
+        nextThinkingOptionId = matched;
+      } else {
+        hadFallback = true;
+      }
+    } else if (
+      nextTargetKind === "profile" &&
+      last?.targetKind === "profile" &&
+      last.thinkingOptionId
+    ) {
+      const matched = matchThinkingOptionId(resolvedThinkingOptions, last.thinkingOptionId);
+      if (matched) {
+        nextThinkingOptionId = matched;
+      } else {
+        hadFallback = true;
+      }
+    }
+    setSelectedThinkingOptionId(nextThinkingOptionId);
+
     // 3. Workspace mode resolution (conservative: only same/worktree remembered, with git-repo fallback).
     let nextWorkspaceMode: "same" | "existing" | "local" | "worktree" =
       last?.workspaceMode ?? activeSettings.defaultWorkspaceMode;
@@ -414,15 +527,48 @@ export function RefForkScreen({
     initialContextMode,
     initialMemoryAccess,
     initialIntent,
+    initialThinkingOptionId,
   ]);
 
   const activeProviderObj: ProviderOption | undefined = useMemo(() => {
     return inspectQuery.data?.providers.find((p) => p.provider === selectedProvider);
   }, [inspectQuery.data?.providers, selectedProvider]);
 
+  const activeModelObj: ProviderModelOption | undefined = useMemo(() => {
+    return activeProviderObj?.models.find((m) => m.id === selectedModel);
+  }, [activeProviderObj, selectedModel]);
+
+  const activeModelThinkingOptions: ProviderThinkingOption[] = useMemo(() => {
+    return getModelThinkingOptions(activeModelObj);
+  }, [activeModelObj]);
+
   const activeProfileObj: ProfileOption | undefined = useMemo(() => {
     return inspectQuery.data?.profiles.find((p) => p.id === selectedProfileId);
   }, [inspectQuery.data?.profiles, selectedProfileId]);
+
+  const activeProfileModelObj: ProviderModelOption | undefined = useMemo(() => {
+    return findModelOption(
+      inspectQuery.data?.providers ?? [],
+      activeProfileObj?.provider,
+      activeProfileObj?.model,
+    );
+  }, [inspectQuery.data?.providers, activeProfileObj?.provider, activeProfileObj?.model]);
+
+  const activeProfileThinkingOptions: ProviderThinkingOption[] = useMemo(() => {
+    return getModelThinkingOptions(activeProfileModelObj);
+  }, [activeProfileModelObj]);
+
+  const sourceModelObj: ProviderModelOption | undefined = useMemo(() => {
+    return findModelOption(
+      inspectQuery.data?.providers ?? [],
+      inspectQuery.data?.provider,
+      inspectQuery.data?.model,
+    );
+  }, [inspectQuery.data?.providers, inspectQuery.data?.provider, inspectQuery.data?.model]);
+
+  const sourceThinkingOptions: ProviderThinkingOption[] = useMemo(() => {
+    return getModelThinkingOptions(sourceModelObj);
+  }, [sourceModelObj]);
 
   const activeWorkspaceObj: WorkspaceOption | undefined = useMemo(() => {
     return inspectQuery.data?.workspaces.find((ws) => ws.id === selectedWorkspaceId);
@@ -495,6 +641,7 @@ export function RefForkScreen({
         ...(profileId ? { profileId } : {}),
         ...(providerSpec ? { provider: providerSpec } : {}),
         ...(modeId ? { modeId } : {}),
+        ...(selectedThinkingOptionId ? { thinkingOptionId: selectedThinkingOptionId } : {}),
         workspaceMode,
         ...(workspaceMode === "existing" && selectedWorkspaceId.trim()
           ? { targetWorkspaceId: selectedWorkspaceId.trim() }
@@ -548,6 +695,7 @@ export function RefForkScreen({
     onSuccess: () => {
       const data = inspectQuery.data;
       setTargetKind("same");
+      setSelectedThinkingOptionId("");
       setWorkspaceMode(settings.defaultWorkspaceMode);
       setContextMode(settings.defaultContextMode);
       setMemoryAccessMode(settings.memoryAccessMode);
@@ -726,17 +874,35 @@ export function RefForkScreen({
         ? t("summaryTurnMid", { turn: effectiveTurn, total: totalTurns })
         : t("summaryTurnLatest", { turn: effectiveTurn, total: totalTurns });
 
+  const sourceThinkingLabel = resolveThinkingLabel(
+    sourceThinkingOptions,
+    data.thinkingOptionId,
+  );
+  const activeProfileDefaultThinkingLabel = resolveThinkingLabel(
+    activeProfileThinkingOptions,
+    activeProfileObj?.thinkingOptionId,
+  );
+
   const targetSummaryValue = (() => {
     if (targetKind === "profile" && activeProfileObj) {
-      return t("summaryTargetProfile", { name: activeProfileObj.name });
+      const effectiveThinking = selectedThinkingOptionId || activeProfileObj.thinkingOptionId || "";
+      const thinkingLabel = resolveThinkingLabel(activeProfileThinkingOptions, effectiveThinking);
+      const base = t("summaryTargetProfile", { name: activeProfileObj.name });
+      return thinkingLabel ? `${base} · ${thinkingLabel}` : base;
     }
     if (targetKind === "provider" && selectedProvider) {
-      const modelLabel =
-        activeProviderObj?.models.find((m) => m.id === selectedModel)?.label || selectedModel;
+      const modelLabel = activeModelObj?.label || selectedModel;
       const provLabel = activeProviderObj?.label || selectedProvider;
-      return modelLabel ? `${provLabel} · ${modelLabel}` : provLabel;
+      const thinkingLabel = resolveThinkingLabel(
+        activeModelThinkingOptions,
+        selectedThinkingOptionId,
+      );
+      return [provLabel, modelLabel, thinkingLabel].filter(Boolean).join(" · ");
     }
-    return t("summaryTargetSame", { provider: sourceProviderDisplay });
+    const effectiveThinking = selectedThinkingOptionId || data.thinkingOptionId || "";
+    const thinkingLabel = resolveThinkingLabel(sourceThinkingOptions, effectiveThinking);
+    const base = t("summaryTargetSame", { provider: sourceProviderDisplay });
+    return thinkingLabel ? `${base} · ${thinkingLabel}` : base;
   })();
 
   const workspaceSummaryValue = (() => {
@@ -1404,7 +1570,10 @@ export function RefForkScreen({
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setTargetKind("same")}
+                onPress={() => {
+                  setTargetKind("same");
+                  setSelectedThinkingOptionId("");
+                }}
                 style={chipStyle(targetKind === "same")}
               >
                 <Text style={chipTextStyle(targetKind === "same")}>{t("targetSameModel")}</Text>
@@ -1412,7 +1581,10 @@ export function RefForkScreen({
               {data.profiles.length > 0 && (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setTargetKind("profile")}
+                  onPress={() => {
+                    setTargetKind("profile");
+                    setSelectedThinkingOptionId("");
+                  }}
                   style={chipStyle(targetKind === "profile")}
                 >
                   <Text style={chipTextStyle(targetKind === "profile")}>
@@ -1423,7 +1595,16 @@ export function RefForkScreen({
               {data.providers.length > 0 && (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setTargetKind("provider")}
+                  onPress={() => {
+                    setTargetKind("provider");
+                    const matched = matchThinkingOptionId(
+                      activeModelThinkingOptions,
+                      selectedThinkingOptionId,
+                    );
+                    setSelectedThinkingOptionId(
+                      matched ?? getModelDefaultThinkingId(activeModelObj),
+                    );
+                  }}
                   style={chipStyle(targetKind === "provider")}
                 >
                   <Text style={chipTextStyle(targetKind === "provider")}>
@@ -1434,76 +1615,228 @@ export function RefForkScreen({
             </View>
 
             {targetKind === "same" && (
-              <View
-                style={{
-                  padding: 12,
-                  borderRadius: 9,
-                  backgroundColor: colors.surface1,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                }}
-              >
-                <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>
-                  {t("targetSameHint", { provider: sourceProviderDisplay })}
-                </Text>
-              </View>
-            )}
+              <View style={{ gap: 12 }}>
+                <View
+                  style={{
+                    padding: 12,
+                    borderRadius: 9,
+                    backgroundColor: colors.surface1,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                  }}
+                >
+                  <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>
+                    {t("targetSameHint", { provider: sourceProviderDisplay })}
+                  </Text>
+                </View>
 
-            {targetKind === "profile" && (
-              <View style={{ gap: 8 }}>
-                {data.profiles.map((profile: ProfileOption) => {
-                  const active = selectedProfileId === profile.id;
-                  return (
-                    <Pressable
-                      key={profile.id}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setSelectedProfileId(profile.id);
-                        setActiveModal(null);
-                      }}
-                      style={({ pressed }) => ({
-                        padding: 12,
-                        borderRadius: 9,
-                        borderWidth: 1,
-                        borderColor: active ? colors.accent : colors.border,
-                        backgroundColor: active || pressed ? colors.surface2 : colors.surface1,
-                        gap: 3,
-                      })}
-                    >
-                      <View
+                {sourceThinkingOptions.length > 0 && (
+                  <View style={{ gap: 8 }}>
+                    <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                      {t("thinkingHeader")}
+                    </Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setSelectedThinkingOptionId("")}
                         style={{
-                          flexDirection: "row",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 8,
+                          paddingHorizontal: 11,
+                          paddingVertical: 8,
+                          minHeight: 36,
+                          justifyContent: "center",
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor:
+                            selectedThinkingOptionId === "" ? colors.accent : colors.border,
+                          backgroundColor:
+                            selectedThinkingOptionId === "" ? colors.surface2 : colors.surface0,
                         }}
                       >
                         <Text
                           style={{
-                            color: active ? colors.accent : colors.foreground,
-                            fontSize: 14,
-                            fontWeight: "600",
+                            color:
+                              selectedThinkingOptionId === ""
+                                ? colors.accent
+                                : colors.foreground,
+                            fontSize: 13,
+                            fontWeight: selectedThinkingOptionId === "" ? "600" : "400",
                           }}
                         >
-                          {profile.name}
+                          {sourceThinkingLabel
+                            ? t("thinkingKeepSourceWithValue", { value: sourceThinkingLabel })
+                            : t("thinkingKeepSource")}
                         </Text>
-                        <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-                          {profile.model
-                            ? `${profile.provider}/${profile.model}`
-                            : profile.provider}
-                        </Text>
-                      </View>
-                      {profile.notes && (
-                        <Text
-                          style={{ color: colors.foregroundMuted, fontSize: 12 }}
-                          numberOfLines={2}
+                      </Pressable>
+                      {sourceThinkingOptions.map((opt) => {
+                        const active = selectedThinkingOptionId === opt.id;
+                        return (
+                          <Pressable
+                            key={opt.id}
+                            accessibilityRole="button"
+                            onPress={() => setSelectedThinkingOptionId(opt.id)}
+                            style={{
+                              paddingHorizontal: 11,
+                              paddingVertical: 8,
+                              minHeight: 36,
+                              justifyContent: "center",
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: active ? colors.accent : colors.border,
+                              backgroundColor: active ? colors.surface2 : colors.surface0,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: active ? colors.accent : colors.foreground,
+                                fontSize: 13,
+                                fontWeight: active ? "600" : "400",
+                              }}
+                            >
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {targetKind === "profile" && (
+              <View style={{ gap: 12 }}>
+                <View style={{ gap: 8 }}>
+                  {data.profiles.map((profile: ProfileOption) => {
+                    const active = selectedProfileId === profile.id;
+                    const profileMetaParts = [
+                      profile.model
+                        ? `${profile.provider}/${profile.model}`
+                        : profile.provider,
+                      ...(profile.thinkingOptionId ? [profile.thinkingOptionId] : []),
+                    ];
+                    return (
+                      <Pressable
+                        key={profile.id}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setSelectedProfileId(profile.id);
+                          setSelectedThinkingOptionId("");
+                        }}
+                        style={({ pressed }) => ({
+                          padding: 12,
+                          borderRadius: 9,
+                          borderWidth: 1,
+                          borderColor: active ? colors.accent : colors.border,
+                          backgroundColor: active || pressed ? colors.surface2 : colors.surface1,
+                          gap: 3,
+                        })}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 8,
+                          }}
                         >
-                          {profile.notes}
+                          <Text
+                            style={{
+                              color: active ? colors.accent : colors.foreground,
+                              fontSize: 14,
+                              fontWeight: "600",
+                            }}
+                          >
+                            {profile.name}
+                          </Text>
+                          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                            {profileMetaParts.join(" · ")}
+                          </Text>
+                        </View>
+                        {profile.notes && (
+                          <Text
+                            style={{ color: colors.foregroundMuted, fontSize: 12 }}
+                            numberOfLines={2}
+                          >
+                            {profile.notes}
+                          </Text>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {activeProfileObj && activeProfileThinkingOptions.length > 0 && (
+                  <View style={{ gap: 8 }}>
+                    <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                      {t("thinkingHeader")}
+                    </Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setSelectedThinkingOptionId("")}
+                        style={{
+                          paddingHorizontal: 11,
+                          paddingVertical: 8,
+                          minHeight: 36,
+                          justifyContent: "center",
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor:
+                            selectedThinkingOptionId === "" ? colors.accent : colors.border,
+                          backgroundColor:
+                            selectedThinkingOptionId === "" ? colors.surface2 : colors.surface0,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color:
+                              selectedThinkingOptionId === ""
+                                ? colors.accent
+                                : colors.foreground,
+                            fontSize: 13,
+                            fontWeight: selectedThinkingOptionId === "" ? "600" : "400",
+                          }}
+                        >
+                          {activeProfileDefaultThinkingLabel
+                            ? t("thinkingProfileDefaultWithValue", {
+                                value: activeProfileDefaultThinkingLabel,
+                              })
+                            : t("thinkingProfileDefault")}
                         </Text>
-                      )}
-                    </Pressable>
-                  );
-                })}
+                      </Pressable>
+                      {activeProfileThinkingOptions.map((opt) => {
+                        const active = selectedThinkingOptionId === opt.id;
+                        return (
+                          <Pressable
+                            key={opt.id}
+                            accessibilityRole="button"
+                            onPress={() => setSelectedThinkingOptionId(opt.id)}
+                            style={{
+                              paddingHorizontal: 11,
+                              paddingVertical: 8,
+                              minHeight: 36,
+                              justifyContent: "center",
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: active ? colors.accent : colors.border,
+                              backgroundColor: active ? colors.surface2 : colors.surface0,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: active ? colors.accent : colors.foreground,
+                                fontSize: 13,
+                                fontWeight: active ? "600" : "400",
+                              }}
+                            >
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
               </View>
             )}
 
@@ -1519,10 +1852,18 @@ export function RefForkScreen({
                         onPress={() => {
                           setSelectedProvider(prov.provider);
                           setModelQuery("");
-                          const defModel =
-                            prov.models.find((m) => m.isDefault)?.id ?? prov.models[0]?.id ?? "";
-                          setSelectedModel(defModel);
+                          const defModelObj =
+                            prov.models.find((m) => m.isDefault) ?? prov.models[0];
+                          setSelectedModel(defModelObj?.id ?? "");
                           setSelectedModeId(prov.defaultModeId ?? "");
+                          const nextOpts = getModelThinkingOptions(defModelObj);
+                          const preserved = matchThinkingOptionId(
+                            nextOpts,
+                            selectedThinkingOptionId,
+                          );
+                          setSelectedThinkingOptionId(
+                            preserved ?? getModelDefaultThinkingId(defModelObj),
+                          );
                         }}
                         style={chipStyle(active)}
                       >
@@ -1562,7 +1903,17 @@ export function RefForkScreen({
                           <Pressable
                             key={m.id}
                             accessibilityRole="button"
-                            onPress={() => setSelectedModel(m.id)}
+                            onPress={() => {
+                              setSelectedModel(m.id);
+                              const nextOpts = getModelThinkingOptions(m);
+                              const preserved = matchThinkingOptionId(
+                                nextOpts,
+                                selectedThinkingOptionId,
+                              );
+                              setSelectedThinkingOptionId(
+                                preserved ?? getModelDefaultThinkingId(m),
+                              );
+                            }}
                             style={{
                               paddingHorizontal: 11,
                               paddingVertical: 8,
@@ -1582,6 +1933,46 @@ export function RefForkScreen({
                               }}
                             >
                               {m.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+
+                {activeModelThinkingOptions.length > 0 && (
+                  <View style={{ gap: 8 }}>
+                    <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                      {t("thinkingHeader")}
+                    </Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+                      {activeModelThinkingOptions.map((opt) => {
+                        const active = selectedThinkingOptionId === opt.id;
+                        return (
+                          <Pressable
+                            key={opt.id}
+                            accessibilityRole="button"
+                            onPress={() => setSelectedThinkingOptionId(opt.id)}
+                            style={{
+                              paddingHorizontal: 11,
+                              paddingVertical: 8,
+                              minHeight: 36,
+                              justifyContent: "center",
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: active ? colors.accent : colors.border,
+                              backgroundColor: active ? colors.surface2 : colors.surface0,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: active ? colors.accent : colors.foreground,
+                                fontSize: 13,
+                                fontWeight: active ? "600" : "400",
+                              }}
+                            >
+                              {opt.label}
                             </Text>
                           </Pressable>
                         );
@@ -1632,7 +2023,7 @@ export function RefForkScreen({
               </View>
             )}
 
-            {targetKind !== "profile" && modalDoneButton}
+            {modalDoneButton}
           </View>
         </Modal.Content>
       </Modal>

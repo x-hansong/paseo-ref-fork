@@ -22,7 +22,8 @@
     "shared/"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "node -e 'const fs=require(\"node:fs\"),{execFileSync}=require(\"node:child_process\");const s=\"../paseo-plugin/scripts/check-plugin.mjs\";if(fs.existsSync(s)){execFileSync(process.execPath,[s,\".\"],{stdio:\"inherit\"});}else{execFileSync(\"npm\",[\"run\",\"typecheck\"],{stdio:\"inherit\"});}'"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.18.2",
